@@ -1,30 +1,109 @@
-# nisli
+<p align="center">
+  <img src="brand/nisli-icon-128.png" width="96" alt="">
+</p>
 
-my own browser for windows. rust on top of chromium (cef).
+<h1 align="center">nisli</h1>
 
-nisli means mist in georgian.
+<p align="center">
+  a browser for people who live in it.<br>
+  quiet, light, and a dream for programmers.
+</p>
 
-## what's in it
+<p align="center">
+  <img src="brand/readme/ram.svg" width="640" alt="memory use, nisli vs opera gx">
+</p>
 
-- vertical tabs, ctrl+k does everything
-- tabs go to sleep when you're not using them
-- adblock built in
-- split view
-- password vault
-- devtools on f12, with a few extra panels for poking at sites (request catching, a decoder, per-tab proxy)
-- no telemetry
+---
+
+nisli means mist in georgian. it's chromium underneath (so sites just work) with everything else rebuilt in rust: the window, the tabs, the command bar, the devtools. no electron, no webview.
+
+## why
+
+i used opera gx for years. it's great until you look at task manager. so i built the browser i actually wanted:
+
+|                         | nisli | opera gx | chrome |
+| ----------------------- | :---: | :------: | :----: |
+| sleeps tabs you forgot  |  yes  |    yes   |   meh  |
+| one key does everything |  ctrl+k  |    no    |   no   |
+| devtools that catch and edit requests | built in | no | no |
+| per-tab proxy (burp, zap, tor) | yes | no | no |
+| ram / cpu / network limits | yes | yes | no |
+| ads blocked             |  yes  |    yes   |   no   |
+| telemetry               |  none |   some   |  lots  |
+| news feed, gx corner, crypto wallet | no | yes | no |
+
+## ctrl+k
+
+press ctrl+k and type. a url, a search, or any of the ~50 commands. no menus to dig through.
+
+<img src="brand/readme/g1-bar.gif" width="100%" alt="searching github and switching theme from the command bar">
+
+```
+gh tokio runtime       search github
+yt lofi                search youtube
+w rust lang            wikipedia
+split                  two pages side by side
+sleep                  put every other tab to sleep
+theme moss             change colours
+```
+
+every shortcut can be rebound from the bar too.
+
+## devtools
+
+f12 opens nisli's own devtools, not chrome's. all the usual stuff is there (elements, console, sources, network, storage) plus the things i always wanted when poking at a site:
+
+- `forge` catches requests before they leave, lets you edit them or fake the reply
+- `x-ray` grades headers, cookies, csp and tls in one look
+- `secrets` scans scripts and responses for leaked keys
+- `sinks` flags `innerHTML`, `eval` and friends as they run
+- `jars` saves logins and replays one request as every saved user
+- `proxy` sends just one tab through burp or tor
+
+right click anything, inspect. ctrl+shift+c picks. styles update live while you nudge them with the arrow keys.
+
+<img src="brand/readme/g4-inspect.gif" width="100%" alt="picking an element and growing its font size live">
+
+and forge, catching a request and answering it with a fake reply:
+
+<img src="brand/readme/g5-forge.gif" width="100%" alt="forge catching an api call and faking an admin response">
+
+## tabs that get out of the way
+
+anything you haven't touched in a while goes to sleep and gives its memory back. one command puts everything else to sleep right now.
+
+<img src="brand/readme/g3-sleep.gif" width="100%" alt="putting tabs to sleep from the command bar">
+
+split view puts two pages side by side, and workspaces keep work and everything else apart.
+
+<img src="brand/readme/g2-split.gif" width="100%" alt="split view, then a new workspace">
+
+## the rest
+
+- password vault behind a pin
+- session restore, history, downloads
+- updates itself
+- chrome web store extensions
+- 7 themes, all of them dark
 
 ## build
 
-needs rust, the cef 156 binaries and ninja.
+windows only for now. you need rust, ninja and the cef 156 binaries.
 
 ```
 set CEF_PATH=C:\path\to\cef
 cargo build --release
+target\release\nisli.exe
 ```
 
-the exe ends up in `target\release`. `tools\pack.ps1` zips it up.
+`tools\pack.ps1` makes a zip for releases.
+
+## contributing
+
+i really want people to jump in. this started as my own thing but it only becomes something meaningful if more people build it with me. bugs, ideas, a fix for one typo, a whole new devtools panel, all of it is welcome. open an issue or just send a pr.
+
+and if you like where this is going, a star means a lot ⭐
 
 ## license
 
-GPL-3.0
+GPL-3.0. use it, fork it, change it, but keep it open.
