@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nisli</title>
+<link rel="icon" id="tabIcon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="nisli.css">
+<link rel="stylesheet" href="lay.css">
+<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="devtools.css">
+</head>
+<body class="boot">
+<canvas class="fog" id="fogBack" aria-hidden="true"></canvas>
+<div class="mist" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<div class="window">
+  <main class="stage" id="stage">
+    <section class="pane" id="paneA" data-slot="a">
+      <header class="pbar"></header>
+      <div class="surface"><div class="load"></div><div class="page"></div></div>
+    </section>
+    <section class="pane b" id="paneB" data-slot="b">
+      <div class="divider" id="divider" role="separator" aria-orientation="vertical"></div>
+      <header class="pbar"></header>
+      <div class="surface"><div class="load"></div><div class="page"></div></div>
+    </section>
+  </main>
+</div>
+
+<div class="veil" id="veil"></div>
+<canvas class="fog front" id="fogFront" aria-hidden="true"></canvas>
+
+<aside class="rail" id="rail" aria-label="Tabs">
+  <button class="logo" id="logo" type="button" aria-label="Menu" title="Menu"></button>
+  <span class="navbar" id="navbar">
+    <button class="nb" type="button" data-nav="back" aria-label="Back"><svg data-ico="arrow-left"></svg></button>
+    <button class="nb" type="button" data-nav="fwd" aria-label="Forward"><svg data-ico="arrow-right"></svg></button>
+    <button class="nb" type="button" data-nav="reload" aria-label="Reload"><svg data-ico="rotate-cw"></svg></button>
+  </span>
+  <div class="omni" id="omni">
+    <button class="om-xr" id="omXr" type="button" hidden></button>
+    <button class="om-go" id="omGo" type="button" aria-label="Address"><span class="om-i" id="omIcon"></span><span class="om-t" id="omText"></span><kbd>Ctrl K</kbd></button>
+    <button class="om-star" id="star" type="button" aria-label="Bookmark this page"><svg data-ico="star"></svg></button>
+    <button class="om-star om-dev" id="devBtn" type="button" aria-label="Nisli DevTools" title="Nisli DevTools   F12"><svg data-ico="scan-search"></svg></button>
+  </div>
+  <i class="brk" aria-hidden="true"></i>
+  <div class="quick" id="quick" aria-label="Bookmarks"></div>
+  <header class="rail-head" id="railHead">
+    <span class="ws-name" id="wsName"></span>
+    <span class="ws-note" id="wsNote"></span>
+  </header>
+  <div class="rail-body" id="railBody">
+    <div class="pins" id="pins"></div>
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <button class="new-tab" id="newTab" type="button" aria-label="New tab">
+      <span class="plus"><svg data-ico="plus"></svg></span>
+      <span class="lbl">New tab</span>
+    </button>
+  </div>
+  <footer class="rail-foot" id="railFoot">
+    <nav class="ws-list" id="wsList" aria-label="Workspaces"></nav>
+    <div class="mem">
+      <button class="util" id="util" type="button" aria-label="Memory and processor limits" aria-expanded="false">
+        <span class="u" id="ramU">
+          <svg data-ico="lock"></svg>
+          <span>RAM</span><i><b id="ramBar"></b></i><span id="ramText"></span>
+        </span>
+        <span class="u" id="cpuU">
+          <svg data-ico="lock"></svg>
+          <span>CPU</span><i><b id="cpuBar"></b></i><span id="cpuText"></span>
+        </span>
+      </button>
+      <button class="gear" id="marksBtn" type="button" aria-label="Bookmarks">
+        <svg data-ico="bookmark"></svg>
+      </button>
+      <button class="gear" id="extBtn" type="button" aria-label="Extensions" aria-expanded="false">
+        <svg data-ico="puzzle"></svg>
+      </button>
+      <button class="gear" id="gear" type="button" aria-label="Settings">
+        <svg data-ico="settings"></svg>
+      </button>
+      <span class="caps">
+        <button class="cap" type="button" aria-label="Minimize" title="Minimize"><svg data-ico="minus"></svg></button>
+        <button class="cap" type="button" aria-label="Maximize" title="Maximize"><svg data-ico="square"></svg></button>
+        <button class="cap shut" type="button" aria-label="Close" title="Close"><svg data-ico="x"></svg></button>
+      </span>
+    </div>
+  </footer>
+</aside>
+
+<aside class="shore" id="shore" aria-label="Bookmarks"></aside>
+<aside class="side" id="side" aria-label="Side panel"></aside>
+<div class="ctx" id="ctx" role="menu" hidden></div>
+
+<div class="panel" id="panel" role="dialog" aria-label="Limits" inert>
+  <h2>Limits</h2>
+  <div class="limits"></div>
+  <h3>Heaviest tabs</h3>
+  <div id="hot"></div>
+</div>
+
+<div class="panel" id="extPanel" role="dialog" aria-label="Extensions" inert>
+  <h2>Extensions <span id="extCount"></span></h2>
+  <div id="extList"></div>
+  <button class="more-btn" id="extMore" type="button">Get more extensions</button>
+</div>
+
+<div class="place" id="place" aria-hidden="true"></div>
+
+<div class="bar" id="bar" role="dialog" aria-label="Command bar" inert>
+  <div class="bar-in">
+    <input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Type a URL, a search or a command" aria-label="Command bar">
+  </div>
+  <div class="results" id="results" role="listbox"></div>
+</div>
+
+<div class="sheet vault" id="vault" role="dialog" aria-label="Unlock vault" inert>
+  <h2>Unlock vault</h2>
+  <p id="vaultFor"></p>
+  <div class="dots" id="dots"></div>
+  <p class="vault-msg" id="vaultMsg"></p>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<button class="hint" id="hint" type="button" aria-label="Open the command bar"><kbd>Ctrl K</kbd></button>
+
+<script src="icons.js"></script>
+<script src="logos.js"></script>
+<script src="devicons.js"></script>
+<script src="devtools.js"></script>
+<script src="devtools-views.js"></script>
+<script src="nisli.js"></script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+[package]
+name = "nisli"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "A light, quiet browser for Windows"
+publish = false
+
+[lib]
+name = "nisli"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+adblock = { version = "0.13.5", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+bytemuck = "1.25.2"
+cef = { version = "156.4.0", default-features = false }
+glyphon = "0.12.0"
+pollster = "1.0.1"
+raw-window-handle = "0.6.2"
+resvg = { version = "0.45", default-features = false }
+serde_json = "1.0.154"
+ureq = "3.5.2"
+wgpu = "30.0.1"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_System_JobObjects",
+    "Win32_System_DataExchange",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "Win32_System_Time",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+embed-manifest = "1.5"
+winresource = "0.1"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_LibraryLoader"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

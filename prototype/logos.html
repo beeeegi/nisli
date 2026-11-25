@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nisli logo options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&display=swap" rel="stylesheet">
+<style>
+  :root { --vapor: hsl(212 28% 94%); --haze: hsl(212 18% 72%); --accent: #f4c98e; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    padding: 44px 28px 60px;
+    background:
+      radial-gradient(90% 70% at 78% 8%, hsl(212 24% 34% / .55), transparent 70%),
+      radial-gradient(80% 80% at 12% 90%, hsl(212 26% 28% / .5), transparent 70%),
+      hsl(212 30% 9%);
+    color: var(--vapor);
+    font-family: Recursive, ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+    font-variation-settings: 'MONO' 0, 'CASL' .12, 'CRSV' .5;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  main { max-width: 1120px; margin: 0 auto; }
+  h1 { margin: 0 0 6px; font-size: 30px; font-weight: 800; letter-spacing: -.03em; font-variation-settings: 'MONO' 0, 'CASL' .6, 'CRSV' .5; }
+  p { margin: 0; color: var(--haze); }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 14px; margin-top: 28px; }
+  .card {
+    display: grid;
+    justify-items: center;
+    gap: 18px;
+    padding: 26px 18px 18px;
+    border: 0;
+    border-radius: 20px;
+    background: hsl(212 30% 9% / .5);
+    box-shadow: inset 0 1px 0 hsl(212 50% 94% / .1), 0 24px 60px -28px hsl(212 60% 2% / .9);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transition: transform 300ms cubic-bezier(.16, 1, .3, 1), box-shadow 200ms, background 200ms;
+  }
+  .card:hover { transform: translateY(-3px); background: hsl(212 30% 13% / .6); }
+  .card[aria-pressed='true'] { box-shadow: inset 0 1px 0 hsl(212 50% 94% / .14), 0 0 0 2px var(--accent), 0 24px 60px -28px hsl(212 60% 2% / .9); }
+  .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .big svg { display: block; width: 92px; height: 92px; }
+  .row { display: flex; align-items: center; gap: 18px; }
+  .strip { display: flex; align-items: center; gap: 9px; padding: 6px 12px 6px 8px; border-radius: 10px; background: hsl(212 40% 5% / .55); font-size: 12px; color: var(--haze); }
+  .strip svg { width: 21px; height: 21px; }
+  .strip b { padding: 3px 8px; border-radius: 7px; background: hsl(212 40% 90% / .14); color: var(--vapor); font-weight: 600; }
+  .tile svg { display: block; width: 52px; height: 52px; filter: drop-shadow(0 10px 16px hsl(212 60% 2% / .7)); }
+  .name { font-weight: 640; }
+  .name small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--haze); text-align: center; min-height: 17px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pick a logo</h1>
+  <p>Click one and it is applied to the preview straight away. Each card shows the mark large, at the size it has in the top-left corner, and as the app icon. <a href="./">Back to the preview</a></p>
+  <div class="grid" id="grid"></div>
+</main>
+<script src="logos.js"></script>
+<script>
+  const L = window.NISLI_LOGOS;
+  const grid = document.getElementById('grid');
+  const paint = () => {
+    const now = L.current();
+    grid.innerHTML = L.order
+      .map(id => `<button class="card" type="button" data-id="${id}" aria-pressed="${id === now}">
+        <span class="big">${L.svg(id, { uid: 'big' })}</span>
+        <span class="row"><span class="strip">${L.svg(id, { uid: 'sm' })}<b>Build</b><span>Clients</span></span><span class="tile">${L.svg(id, { uid: 'tile', tile: true })}</span></span>
+        <span class="name">${L.names[id]}<small>${id === now ? 'In use now' : ''}</small></span>
+      </button>`)
+      .join('');
+  };
+  grid.addEventListener('click', e => {
+    const card = e.target.closest('.card');
+    if (!card) return;
+    try {
+      localStorage.setItem('nisli-logo', card.dataset.id);
+    } catch (err) {}
+    paint();
+  });
+  paint();
+</script>
+</body>
+</html>
