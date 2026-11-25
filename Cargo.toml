@@ -2,7 +2,7 @@
 name = "nisli"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "GPL-3.0-or-later"
 description = "A light, quiet browser for Windows"
 publish = false
 
