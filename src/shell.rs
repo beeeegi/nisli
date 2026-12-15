@@ -3044,7 +3044,7 @@ pub const PREFIXES: [(&str, &str, &str); 5] = [
     ("gh", "GitHub", "https://github.com/search?q="),
     ("w", "Wikipedia", "https://en.wikipedia.org/w/index.php?search="),
     ("r", "Reddit", "https://www.reddit.com/search/?q="),
-    ("maps", "Maps", "https://www.google.com/maps/search/"),
+    ("maps", "Maps", "https://maps.google.com/?q="),
 ];
 
 fn escape(text: &str) -> String {
