@@ -31,6 +31,7 @@ struct Form {
     what: What,
     fields: Vec<String>,
     focus: usize,
+    was: Option<(String, String)>,
 }
 
 const SPACE_TINTS: [f32; 7] = [-80.0, -44.0, -20.0, 0.0, 28.0, 56.0, 80.0];
@@ -160,6 +161,15 @@ fn flag(key: &str, default: bool) -> bool {
 
 fn form_of(wanted: fn(&What) -> bool) -> Option<Form> {
     STATE.with(|s| s.borrow().form.clone().filter(|f| wanted(&f.what)))
+}
+
+fn mark_of(form: &Form, marks: &[store::Mark]) -> Option<usize> {
+    let (name, url) = form.was.as_ref()?;
+    let same = |m: &store::Mark| m.name == *name && m.url == *url;
+    match form.what {
+        What::Mark(Some(i)) if marks.get(i).is_some_and(same) => Some(i),
+        _ => marks.iter().position(same),
+    }
 }
 
 impl Build {
@@ -761,7 +771,13 @@ fn save_form() {
     let field = |i: usize| form.fields.get(i).map(|f| f.trim().to_string()).unwrap_or_default();
     let done = match &form.what {
         What::Mark(index) => {
-            let ok = store::edit_mark(*index, &field(0), &field(1));
+            let at = mark_of(&form, &store::marks());
+            if index.is_some() && at.is_none() {
+                overlay::toast("That bookmark was removed");
+                STATE.with(|s| s.borrow_mut().form = None);
+                return;
+            }
+            let ok = store::edit_mark(at, &field(0), &field(1));
             if ok {
                 shell::refetch_icons();
                 shell::refresh_all();
@@ -1294,7 +1310,7 @@ fn settings(b: &mut Build, w: f32, h: f32, section: usize, scroll: f32, capture:
                     b.pill(cx + 22.0 * k, top + 4.0 * k, "plus", "Add a bookmark", Act::FormOpen(What::Mark(None)));
                 }
             }
-            let editing = form.as_ref().and_then(|f| if let What::Mark(i) = f.what { i } else { None });
+            let editing = form.as_ref().and_then(|f| mark_of(f, &marks));
             let list = top + head;
             if marks.is_empty() {
                 b.scene.quads.push(Quad { rect: [cx + 22.0 * k, list.round(), cw - 44.0 * k, 1.0], fill: white(0.07), ..Default::default() });
@@ -2001,9 +2017,10 @@ pub fn press(x: f32, y: f32) -> bool {
                     None => vec![String::new(), String::new(), String::new()],
                 },
             };
+            let was = matches!(what, What::Mark(Some(_))).then(|| (fields[0].clone(), fields[1].clone()));
             STATE.with(|s| {
                 let mut s = s.borrow_mut();
-                s.form = Some(Form { what: what.clone(), fields, focus: 0 });
+                s.form = Some(Form { what: what.clone(), fields, focus: 0, was });
                 s.scroll = 0.0;
             });
         }
