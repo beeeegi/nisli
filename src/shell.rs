@@ -495,12 +495,17 @@ fn reveal(hwnd: HWND, max: bool) {
 }
 
 fn placement(hwnd: HWND) -> ([i32; 4], bool) {
+    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     let mut place: WINDOWPLACEMENT = unsafe { std::mem::zeroed() };
     place.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
     unsafe { GetWindowPlacement(hwnd, &mut place) };
     let rc = place.rcNormalPosition;
+    let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
+    info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+    unsafe { GetMonitorInfoW(MonitorFromRect(&rc, MONITOR_DEFAULTTONEAREST), &mut info) };
+    let (dx, dy) = (info.rcWork.left - info.rcMonitor.left, info.rcWork.top - info.rcMonitor.top);
     let max = place.showCmd == SW_SHOWMAXIMIZED as u32 || (place.showCmd == SW_SHOWMINIMIZED as u32 && place.flags & WPF_RESTORETOMAXIMIZED != 0);
-    ([rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top], max)
+    ([rc.left + dx, rc.top + dy, rc.right - rc.left, rc.bottom - rc.top], max)
 }
 
 fn rest(hwnd: HWND) -> [i32; 4] {
