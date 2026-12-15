@@ -707,9 +707,14 @@ impl Gpu {
 
     fn learn(&mut self, icons: Vec<(u64, Arc<Icon>)>) {
         for (key, icon) in icons {
-            let next = self.ids.len() as u16 + 1;
-            let id = *self.ids.entry(key).or_insert(next);
-            self.pics.entry(id).or_insert(icon);
+            match self.ids.get(&key).and_then(|id| self.pics.get_mut(id)) {
+                Some(pic) if Arc::ptr_eq(pic, &icon) || (pic.w == icon.w && pic.h == icon.h && pic.rgba == icon.rgba) => *pic = icon,
+                _ => {
+                    let id = self.pics.len() as u16 + 1;
+                    self.ids.insert(key, id);
+                    self.pics.insert(id, icon);
+                }
+            }
         }
     }
 
