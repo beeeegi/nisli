@@ -97,6 +97,12 @@
     E.sel = null;
     E.side_ = null;
     E.hits = [];
+    E.forced.clear();
+    E.hideSheet = null;
+    E.bps.clear();
+    E.grid.clear();
+    E.flex.clear();
+    D.testing(':hov', false);
     load();
   });
   CDP.on('DOM.setChildNodes', p => {
