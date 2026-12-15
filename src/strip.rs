@@ -105,7 +105,7 @@ struct Strip {
     lead: f32,
     sizing: bool,
     guide: Option<f32>,
-    folds: Vec<usize>,
+    folds: Vec<String>,
     wheel: i32,
 }
 
@@ -231,16 +231,19 @@ pub fn lead(scale: f32) -> f32 {
     st(|s| if s.lead > 0.0 { s.lead } else { 58.0 * scale })
 }
 
-pub fn folds() -> Vec<usize> {
+pub fn folds() -> Vec<String> {
     st(|s| s.folds.clone())
 }
 
 pub fn fold(index: usize) {
-    st(|s| match s.folds.iter().position(|f| *f == index) {
+    let Some(name) = store::marks().get(index).map(|m| m.name.clone()) else {
+        return;
+    };
+    st(|s| match s.folds.iter().position(|f| *f == name) {
         Some(at) => {
             s.folds.remove(at);
         }
-        None => s.folds.push(index),
+        None => s.folds.push(name),
     });
 }
 
@@ -426,7 +429,7 @@ fn meter(scene: &mut Scene, view: &View, x: f32, cy: f32, k: f32) -> f32 {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn rail_scene(view: &View, x0: f32, top: f32, bottom: f32, wide: bool, right: bool, hover: Option<RailHit>, folds: &[usize], scene: &mut Scene, zones: &mut Vec<RailZone>) {
+pub fn rail_scene(view: &View, x0: f32, top: f32, bottom: f32, wide: bool, right: bool, hover: Option<RailHit>, folds: &[String], scene: &mut Scene, zones: &mut Vec<RailZone>) {
     let k = view.scale;
     let width = rail_width(k, wide);
     let pad = (8.0 * k).round();
@@ -519,7 +522,7 @@ pub fn rail_scene(view: &View, x0: f32, top: f32, bottom: f32, wide: bool, right
         let hot = hover == Some(RailHit::Mark(i));
         let fx = icon_x(fav_w, dent);
         if mark.url.is_empty() {
-            let open = wide && folds.contains(&i);
+            let open = wide && folds.contains(&mark.name);
             back(scene, rect, false, hot);
             ico(scene, "folder", fx + fav_w / 2.0, y + row / 2.0, 14.0 * k, faded(tone_u8(warm()), 0.9), 0, 0);
             text(scene, &mark.name, y, fx, fav_w, if open { INK } else { SOFT }, false, 0, 0.0);
