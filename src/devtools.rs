@@ -65,6 +65,7 @@ struct Dev {
     target: i32,
     url: String,
     watch: Option<Registration>,
+    page: Option<BrowserHost>,
     ready: bool,
     dock: Dock,
     size: i32,
@@ -150,6 +151,7 @@ pub fn open(view: Option<&str>) {
             target: -1,
             url: String::new(),
             watch: None,
+            page: None,
             ready: false,
             dock,
             size: if dock == Dock::Bottom { size_bottom } else { size },
@@ -177,7 +179,7 @@ pub fn close(hwnd: HWND) {
     }) else {
         return;
     };
-    detach_target(dev.target, &dev.cleanup);
+    detach_target(dev.page, &dev.cleanup);
     if let Some(host) = dev.browser.as_ref().and_then(|b| b.host()) {
         host.close_browser(1);
     }
@@ -200,7 +202,7 @@ pub fn gone(bid: i32) {
             let i = list.iter().position(|d| d.hwnd == hwnd)?;
             Some(list.remove(i))
         }) {
-            detach_target(dev.target, &dev.cleanup);
+            detach_target(dev.page, &dev.cleanup);
             if !dev.float.is_null() {
                 unsafe { DestroyWindow(dev.float) };
             }
@@ -210,11 +212,8 @@ pub fn gone(bid: i32) {
     }
 }
 
-fn detach_target(target: i32, cleanup: &[String]) {
-    if target < 0 {
-        return;
-    }
-    if let Some(host) = shell::browser_of(target).and_then(|b| b.host()) {
+fn detach_target(page: Option<BrowserHost>, cleanup: &[String]) {
+    if let Some(host) = page {
         let mut id = 1_900_000_000u32;
         for msg in cleanup {
             if let Ok(mut v) = serde_json::from_str::<Value>(msg) {
@@ -281,12 +280,14 @@ pub fn sync(hwnd: HWND) {
     let now = shell::active_target();
     let bid = now.as_ref().map(|t| t.0).unwrap_or(-1);
     if bid != target {
-        let cleanup = with(hwnd, |d| std::mem::take(&mut d.cleanup)).unwrap_or_default();
-        detach_target(target, &cleanup);
-        let watch = if bid >= 0 { shell::browser_of(bid).and_then(|b| b.host()).and_then(|h| h.add_dev_tools_message_observer(Some(&mut engine::dev_watch()))) } else { None };
+        let (cleanup, page) = with(hwnd, |d| (std::mem::take(&mut d.cleanup), d.page.take())).unwrap_or_default();
+        detach_target(page, &cleanup);
+        let page = if bid >= 0 { shell::browser_of(bid).and_then(|b| b.host()) } else { None };
+        let watch = page.as_ref().and_then(|h| h.add_dev_tools_message_observer(Some(&mut engine::dev_watch())));
         with(hwnd, |d| {
             d.target = bid;
             d.watch = watch;
+            d.page = page;
             d.cleanup.clear();
             d.picking = false;
             d.url = now.as_ref().map(|t| t.1.clone()).unwrap_or_default();
