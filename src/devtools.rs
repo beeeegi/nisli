@@ -115,6 +115,10 @@ pub fn is_open() -> bool {
     with(shell::window(), |_| ()).is_some()
 }
 
+pub fn attached(bid: i32) -> bool {
+    DEVS.with(|d| d.borrow().iter().any(|d| d.target == bid))
+}
+
 fn child(browser: &Browser) -> HWND {
     browser.host().map(|h| h.window_handle().0.cast()).unwrap_or(std::ptr::null_mut())
 }
@@ -399,6 +403,11 @@ pub fn message(bid: i32, text: &str) -> bool {
             }
         }
         "focus" => focus(hwnd),
+        "rechoke" => {
+            if let Some(host) = with(hwnd, |d| d.target).and_then(shell::browser_of).and_then(|b| b.host()) {
+                shell::rechoke(&host);
+            }
+        }
         "send" => send_request(hwnd, &v),
         "proxy" => {
             let server = s("server");
