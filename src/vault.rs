@@ -337,6 +337,7 @@ fn finish(mut vault: Map<String, Value>, pin: &str, kept: Option<String>) {
                 .and_then(|plain| serde_json::from_slice::<Value>(&plain).ok());
             write(&vault);
             match secret {
+                Some(_) if shell::active_host() != host => "The page changed, nothing was filled".to_string(),
                 Some(secret) => {
                     shell::script(&PUT.replace("@@", &secret.to_string()));
                     "Filled from the vault".to_string()
