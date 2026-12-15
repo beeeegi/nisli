@@ -2687,9 +2687,15 @@ pub fn loading(bid: i32, loading: bool, back: bool, forward: bool) {
         t.loading = loading;
         t.back = back;
         t.forward = forward;
-        (!loading && t.url.starts_with("http")).then(|| t.browser.clone()).flatten()
+        (!loading && t.url.starts_with("http")).then(|| (t.browser.clone(), t.url.clone(), t.title.clone())).and_then(|(b, u, n)| b.map(|b| (b, u, n)))
     })
     .flatten();
+    if let Some((browser, url, title)) = page.as_ref().filter(|_| with(|s| s.private) == Some(false)) {
+        if let Some(host) = browser.host() {
+            crate::rewind::capture(&host, url, title);
+        }
+    }
+    let page = page.map(|(b, _, _)| b);
     if let Some(frame) = page.filter(|_| with(|s| s.private) == Some(false)).and_then(|b| b.main_frame()) {
         if let Some(code) = crate::vault::watch_code() {
             frame.execute_java_script(Some(&CefString::from(code.as_str())), None, 0);

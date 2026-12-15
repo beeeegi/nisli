@@ -91,6 +91,52 @@ fn register(dir: &Path) {
     }
 }
 
+const CLIENT_KEY: &str = r"HKCU\Software\Clients\StartMenuInternet\Nisli";
+const CLASS_KEYS: [&str; 2] = [r"HKCU\Software\Classes\NisliHTML", r"HKCU\Software\Classes\NisliURL"];
+
+fn reg_set(key: &str, name: Option<&str>, value: &str) {
+    match name {
+        Some(n) => hidden("reg.exe", &["add", key, "/v", n, "/t", "REG_SZ", "/d", value, "/f"]),
+        None => hidden("reg.exe", &["add", key, "/ve", "/t", "REG_SZ", "/d", value, "/f"]),
+    };
+}
+
+fn register_browser(exe: &Path) {
+    let exe_s = exe.display().to_string();
+    let command = format!("\"{exe_s}\" \"%1\"");
+    let icon = format!("{exe_s},0");
+    for (key, label) in [(CLASS_KEYS[0], "Nisli HTML Document"), (CLASS_KEYS[1], "Nisli URL")] {
+        reg_set(key, None, label);
+        if key.ends_with("URL") {
+            reg_set(key, Some("URL Protocol"), "");
+        }
+        reg_set(&format!(r"{key}\DefaultIcon"), None, &icon);
+        reg_set(&format!(r"{key}\shell\open\command"), None, &command);
+    }
+    reg_set(CLIENT_KEY, None, "Nisli");
+    reg_set(&format!(r"{CLIENT_KEY}\DefaultIcon"), None, &icon);
+    reg_set(&format!(r"{CLIENT_KEY}\shell\open\command"), None, &format!("\"{exe_s}\""));
+    let caps = format!(r"{CLIENT_KEY}\Capabilities");
+    reg_set(&caps, Some("ApplicationName"), "Nisli");
+    reg_set(&caps, Some("ApplicationDescription"), "A quiet browser, built in Rust");
+    reg_set(&caps, Some("ApplicationIcon"), &icon);
+    for scheme in ["http", "https"] {
+        reg_set(&format!(r"{caps}\URLAssociations"), Some(scheme), "NisliURL");
+    }
+    for ext in [".html", ".htm", ".xhtml", ".svg", ".webp"] {
+        reg_set(&format!(r"{caps}\FileAssociations"), Some(ext), "NisliHTML");
+    }
+    reg_set(r"HKCU\Software\RegisteredApplications", Some("Nisli"), r"Software\Clients\StartMenuInternet\Nisli\Capabilities");
+}
+
+fn unregister_browser() {
+    hidden("reg.exe", &["delete", CLIENT_KEY, "/f"]);
+    for key in CLASS_KEYS {
+        hidden("reg.exe", &["delete", key, "/f"]);
+    }
+    hidden("reg.exe", &["delete", r"HKCU\Software\RegisteredApplications", "/v", "Nisli", "/f"]);
+}
+
 pub fn running_in(dir: &Path) -> bool {
     let probe = dir.join("nisli.dll");
     probe.exists() && fs::OpenOptions::new().write(true).open(&probe).is_err()
@@ -134,6 +180,7 @@ pub fn do_install(desktop_link: bool, progress: &dyn Fn(f32)) -> Result<(), Stri
         shortcut(&desktop(), &app, &dir);
     }
     register(&dir);
+    register_browser(&app);
     progress(1.0);
     Ok(())
 }
@@ -180,6 +227,7 @@ fn remove(dir: &Path, wipe: bool) {
     let _ = fs::remove_file(start_menu());
     let _ = fs::remove_file(desktop());
     hidden("reg.exe", &["delete", UNINSTALL_KEY, "/f"]);
+    unregister_browser();
     if wipe {
         let data = local_appdata().join("Nisli");
         if data.file_name().map(|n| n == "Nisli").unwrap_or(false) {

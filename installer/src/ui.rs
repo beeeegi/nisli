@@ -189,7 +189,7 @@ unsafe fn paint(hwnd: HWND) {
         }
         2 => {
             let head = if s.uninstall { "Nisli was removed" } else { "Nisli is ready" };
-            let line = if s.uninstall { "Thanks for trying it." } else { "Find it in the Start menu or on your desktop." };
+            let line = if s.uninstall { "Thanks for trying it." } else { "Set it as your default in Windows Settings > Default apps." };
             text(dc, semi, head, &rect(40, 150, W - 80, 24, k), VAPOR, DT_LEFT | DT_SINGLELINE);
             text(dc, small, line, &rect(40, 178, W - 80, 22, k), FOG, DT_LEFT | DT_SINGLELINE);
         }

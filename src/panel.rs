@@ -1380,6 +1380,14 @@ fn settings(b: &mut Build, w: f32, h: f32, section: usize, scroll: f32, capture:
                 b.text("Close the other browser first. It locks its history while it runs.", cx + 22.0 * k, top + used + 26.0 * k, 12.0 * k, strip::HAZE, cw - 44.0 * k, false);
                 y += hh + gap;
             }
+            let on = crate::rewind::enabled();
+            let items: Vec<(&str, String, Act)> = vec![("history", if on { "Turn off".to_string() } else { "Turn on".to_string() }, Act::Data(10, 0)), ("trash-2", "Forget everything".to_string(), Act::Data(11, 0))];
+            let hh = (71.0 * k).round() + lines(b, &items) + 68.0 * k;
+            let top = b.sheet_card(cx, y, cw, hh, "Rewind", &format!("{}. {} pages remembered.", if on { "On" } else { "Off" }, crate::rewind::count()));
+            let used = wrap(b, &items, top + 6.0 * k);
+            b.text("Type a few words you remember from any page you read and the address bar finds it.", cx + 22.0 * k, top + used + 26.0 * k, 12.0 * k, strip::HAZE, cw - 44.0 * k, false);
+            b.text("Saved only on this computer. Skips private windows, password pages, mail and banks.", cx + 22.0 * k, top + used + 45.0 * k, 12.0 * k, strip::HAZE, cw - 44.0 * k, false);
+            y += hh + gap;
             let saved = vault::hosts().len();
             let items: Vec<(&str, String, Act)> = vec![("download", "Import a CSV".to_string(), Act::Data(3, 0)), ("upload", "Export a CSV".to_string(), Act::Data(4, 0))];
             let hh = (71.0 * k).round() + lines(b, &items) + 68.0 * k;

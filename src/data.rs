@@ -473,6 +473,8 @@ pub fn run(what: u8, index: usize) {
             }
         }
         9 => history_from_browser(index),
+        10 => crate::cmd::run(crate::cmd::Cmd::Rewind),
+        11 => crate::cmd::run(crate::cmd::Cmd::RewindClear),
         _ => exts_from_browser(index),
     }
 }

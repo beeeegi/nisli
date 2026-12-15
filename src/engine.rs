@@ -293,6 +293,30 @@ wrap_context_menu_handler! {
     }
 }
 
+wrap_dev_tools_message_observer! {
+    struct Rewind {
+        url: String,
+        title: String,
+    }
+
+    impl DevToolsMessageObserver {
+        fn on_dev_tools_method_result(
+            &self,
+            _browser: Option<&mut Browser>,
+            message_id: ::std::os::raw::c_int,
+            success: ::std::os::raw::c_int,
+            result: Option<&[u8]>,
+        ) {
+            let text = result.map(String::from_utf8_lossy).unwrap_or_default();
+            crate::rewind::deliver(message_id, success != 0, &text, self.url.clone(), self.title.clone());
+        }
+    }
+}
+
+pub fn rewind_watch(url: String, title: String) -> DevToolsMessageObserver {
+    Rewind::new(url, title)
+}
+
 pub fn watch() -> DevToolsMessageObserver {
     Watch::new()
 }

@@ -72,6 +72,10 @@ fn file(name: &str) -> PathBuf {
     Path::new(root()).join(name)
 }
 
+pub fn data_file(name: &str) -> PathBuf {
+    file(name)
+}
+
 fn read(path: &Path) -> Option<Value> {
     let text = fs::read_to_string(path).ok()?;
     serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()

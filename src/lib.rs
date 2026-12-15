@@ -11,6 +11,7 @@ mod lucide;
 mod overlay;
 mod paint;
 mod panel;
+mod rewind;
 mod shell;
 mod store;
 mod strip;

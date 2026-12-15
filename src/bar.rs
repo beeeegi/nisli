@@ -112,7 +112,7 @@ pub fn suggest() {
             }
         }
         for (title, url) in store::recall(&query, 4) {
-            if rows.len() >= MOST {
+            if rows.len() >= MOST - 2 {
                 break;
             }
             if seen.contains(&url) {
@@ -121,6 +121,16 @@ pub fn suggest() {
             let key = store::host_key(&store::host(&url));
             store::load_icon(key);
             rows.push(Row { glyph: "history", icon: key, title, note: store::host(&url), go: Go::Submit(url) });
+        }
+        if query.chars().count() >= 3 {
+            for (title, url, snippet) in crate::rewind::search(&query, 3) {
+                if rows.len() >= MOST || seen.contains(&url) || rows.iter().any(|r| matches!(&r.go, Go::Submit(u) if *u == url)) {
+                    continue;
+                }
+                let key = store::host_key(&store::host(&url));
+                store::load_icon(key);
+                rows.push(Row { glyph: "history", icon: key, title, note: snippet, go: Go::Submit(url) });
+            }
         }
     }
     BAR.with(|b| {
