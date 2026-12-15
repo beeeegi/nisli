@@ -42,7 +42,7 @@ thread_local! {
         RefCell::new(Menu { items: Vec::new(), hover: None, zones: Vec::new(), at: [0.0, 0.0], right: false, width: 260.0 })
     };
     static SHORE: RefCell<Shore> = const { RefCell::new(Shore { hover: None, zones: Vec::new(), leaving: false }) };
-    static OFFER: RefCell<Option<([f32; 4], Cmd)>> = const { RefCell::new(None) };
+    static OFFER: RefCell<Option<(HWND, [f32; 4], Cmd)>> = const { RefCell::new(None) };
     static HOLD: Cell<bool> = const { Cell::new(false) };
     static SOUGHT: RefCell<String> = const { RefCell::new(String::new()) };
     static NUDGE: Cell<bool> = const { Cell::new(false) };
@@ -338,7 +338,9 @@ pub fn offer(text: &str, button: &str, cmd: Cmd) {
 
 fn notice(text: &str, action: Option<(&str, Cmd)>) {
     let hwnd = window();
-    drop_offer();
+    if action.is_some() || offering(hwnd) {
+        drop_offer();
+    }
     if hwnd.is_null() || text.is_empty() {
         return;
     }
@@ -366,7 +368,7 @@ fn notice(text: &str, action: Option<(&str, Cmd)>) {
             let button = [(rect[0] + tw - bw - 6.0 * k).round(), (rect[1] + 6.0 * k).round(), bw, (26.0 * k).round()];
             scene.quads.push(Quad { rect: button, fill: tone(warm(), 1.0), radius: (8.0 * k).round(), ..Default::default() });
             scene.labels.push(Label { text: name.to_string(), x: button[0] + bw / 2.0, y: button[1] + button[3] / 2.0, size: 12.5 * k, color: [18, 22, 28, 255], width: bw, bold: true, side: 3, ..Default::default() });
-            OFFER.with(|o| *o.borrow_mut() = Some((button, cmd)));
+            OFFER.with(|o| *o.borrow_mut() = Some((hwnd, button, cmd)));
         }
         None => scene.labels.push(Label {
             text: text.to_string(),
@@ -390,13 +392,18 @@ fn notice(text: &str, action: Option<(&str, Cmd)>) {
 }
 
 fn drop_offer() {
-    if let Some((_, Cmd::AllowNotify)) = OFFER.with(|o| o.borrow_mut().take()) {
+    if let Some((_, _, Cmd::AllowNotify)) = OFFER.with(|o| o.borrow_mut().take()) {
         crate::engine::notify_dismiss();
     }
 }
 
+fn offering(hwnd: HWND) -> bool {
+    OFFER.with(|o| o.borrow().as_ref().is_some_and(|o| o.0 == hwnd))
+}
+
 fn offered(x: i32, y: i32) -> bool {
-    OFFER.with(|o| o.borrow().as_ref().is_some_and(|(r, _)| x as f32 >= r[0] && (x as f32) < r[0] + r[2] && y as f32 >= r[1] && (y as f32) < r[1] + r[3]))
+    let hwnd = window();
+    OFFER.with(|o| o.borrow().as_ref().is_some_and(|(at, r, _)| *at == hwnd && x as f32 >= r[0] && (x as f32) < r[0] + r[2] && y as f32 >= r[1] && (y as f32) < r[1] + r[3]))
 }
 
 pub fn veil(text: &str, icon: &str) {
@@ -947,7 +954,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                 }
                 return 0;
             }
-            if wparam == 21 {
+            if wparam == 21 && offering(hwnd) {
                 drop_offer();
             }
             paint::edit(|s| {
@@ -969,7 +976,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         WM_LBUTTONDOWN if !bar && !menu && !shore => {
             let (x, y) = point(lparam);
             if offered(x as i32, y as i32) {
-                let cmd = OFFER.with(|o| o.borrow_mut().take()).map(|(_, cmd)| cmd);
+                let cmd = OFFER.with(|o| o.borrow_mut().take()).map(|(_, _, cmd)| cmd);
                 paint::edit(|s| {
                     s.toast.set(false);
                     s.menu_dirty = true;
