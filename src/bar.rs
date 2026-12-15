@@ -45,7 +45,7 @@ pub enum Outcome {
 }
 
 fn looks_like_url(text: &str) -> bool {
-    text.contains("://") || text.starts_with("chrome:") || (text.contains('.') && !text.contains(' '))
+    text.contains("://") || text.starts_with("chrome:") || (text.contains('.') && !text.contains(' ')) || shell::local(text)
 }
 
 pub fn suggest() {
