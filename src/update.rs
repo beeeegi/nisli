@@ -136,7 +136,13 @@ fn newer(theirs: &str, ours: &str) -> bool {
 }
 
 fn fetch(url: &str, root: &str) -> Result<Option<String>, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder().https_only(true).build().into();
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .https_only(true)
+        .timeout_resolve(Some(Duration::from_secs(30)))
+        .timeout_connect(Some(Duration::from_secs(30)))
+        .timeout_per_read(Some(Duration::from_secs(60)))
+        .build()
+        .into();
     let text = agent.get(url).call().map_err(|e| e.to_string())?.body_mut().read_to_string().map_err(|e| e.to_string())?;
     let info: serde_json::Value = serde_json::from_str(&text).map_err(|_| "bad update feed".to_string())?;
     let version = info.get("version").and_then(|v| v.as_str()).ok_or("feed has no version")?.to_string();
