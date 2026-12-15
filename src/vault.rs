@@ -2,6 +2,7 @@ use crate::panel;
 use crate::{overlay, shell, store};
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
+use std::io::Write;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 use windows_sys::Win32::Foundation::LocalFree;
@@ -89,8 +90,9 @@ fn read() -> Option<Map<String, Value>> {
 
 fn write(vault: &Map<String, Value>) -> bool {
     let plain = Value::Object(vault.clone()).to_string();
+    let tmp = file().with_extension("bin.tmp");
     match crypt(plain.as_bytes(), None, true) {
-        Some(sealed) => std::fs::write(file(), sealed).is_ok(),
+        Some(sealed) => std::fs::File::create(&tmp).and_then(|mut f| f.write_all(&sealed).and_then(|_| f.sync_all())).and_then(|_| std::fs::rename(&tmp, file())).is_ok(),
         None => false,
     }
 }
@@ -307,7 +309,7 @@ fn wrong() {
     });
 }
 
-fn finish(mut vault: Map<String, Value>, pin: &str) {
+fn finish(mut vault: Map<String, Value>, pin: &str, kept: Option<String>) {
     vault.insert("tries".to_string(), json!(0));
     vault.insert("locks".to_string(), json!(0));
     vault.insert("locked_until".to_string(), json!(0));
@@ -397,7 +399,7 @@ fn finish(mut vault: Map<String, Value>, pin: &str) {
         Some(Job::Rekey) | None => String::new(),
     };
     overlay::close();
-    overlay::toast(&said);
+    overlay::toast(&if let Some(name) = kept { format!("{said}. The old vault could not be read and was kept as {name}") } else { said });
 }
 
 fn rekey(vault: &Map<String, Value>, old: &str, new: &str) -> bool {
@@ -431,7 +433,7 @@ fn submit(enter: bool) {
                 return;
             }
             if unlocks(&vault, &pin) {
-                finish(vault, &pin);
+                finish(vault, &pin, None);
             } else {
                 wrong();
             }
@@ -455,12 +457,17 @@ fn submit(enter: bool) {
                     overlay::toast(if done { "PIN changed" } else { "The PIN could not be changed" });
                 }
                 Some(first) if first == pin => {
+                    let bad = exists();
+                    let keep = format!("vault.bin.bad-{}", now());
+                    if bad && std::fs::rename(file(), file().with_file_name(&keep)).is_err() {
+                        return STATE.with(|s| s.borrow_mut().note = "The vault could not be created".to_string());
+                    }
                     let mut vault = Map::new();
                     match crypt(b"nisli", Some(&pin), true) {
                         Some(check) => {
                             vault.insert("check".to_string(), json!(hex(&check)));
                             vault.insert("sites".to_string(), json!({}));
-                            finish(vault, &pin);
+                            finish(vault, &pin, bad.then_some(keep));
                         }
                         None => STATE.with(|s| s.borrow_mut().note = "The vault could not be created".to_string()),
                     }
