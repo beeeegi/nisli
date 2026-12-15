@@ -80,6 +80,7 @@ split view puts two pages side by side, and workspaces keep work and everything 
 - session restore, history, downloads
 - updates itself
 - chrome web store extensions
+- screenshot any page from the command bar
 - 7 themes, all of them dark
 
 not yet: sites that need h.264 video (netflix-style streaming), mac and linux. the h.264 part needs a self-built chromium, that's what i'm working on now.
