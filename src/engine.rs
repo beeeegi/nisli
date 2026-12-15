@@ -911,14 +911,17 @@ wrap_permission_handler! {
             let (Some(origin), Some(callback)) = (requesting_origin, callback) else {
                 return 0;
             };
-            let host = store::host(&origin.to_string());
+            let origin = origin.to_string();
+            let host = store::host(&origin);
             match shell::notify_rule(&host) {
-                Some(true) => callback.cont(PermissionRequestResult::ACCEPT),
-                Some(false) => callback.cont(PermissionRequestResult::DENY),
+                Some(on) => {
+                    shell::notify_answered(&origin);
+                    callback.cont(if on { PermissionRequestResult::ACCEPT } else { PermissionRequestResult::DENY });
+                }
                 None => {
                     let _scope = browser.and_then(|b| shell::scope_of(b.identifier()));
                     overlay::offer(&format!("Let {} send you notifications?", overlay::short_host(&host)), "Allow", Cmd::AllowNotify);
-                    if let Some((old, _)) = ASKING.with(|a| a.borrow_mut().replace((callback.clone(), host))) {
+                    if let Some((old, _)) = ASKING.with(|a| a.borrow_mut().replace((callback.clone(), origin))) {
                         old.cont(PermissionRequestResult::DISMISS);
                     }
                 }
@@ -935,8 +938,10 @@ pub fn notify_dismiss() {
 }
 
 pub fn notify_allow() {
-    if let Some((callback, host)) = ASKING.with(|a| a.borrow_mut().take()) {
+    if let Some((callback, origin)) = ASKING.with(|a| a.borrow_mut().take()) {
+        let host = store::host(&origin);
         shell::notify_set(&host, true);
+        shell::notify_answered(&origin);
         callback.cont(PermissionRequestResult::ACCEPT);
         overlay::toast(&format!("{host} can send you notifications"));
     }
