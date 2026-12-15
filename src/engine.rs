@@ -981,6 +981,9 @@ wrap_download_handler! {
                 }
                 return 0;
             };
+            if download_item.as_ref().is_some_and(|d| CefString::from(&d.original_url()).to_string().starts_with("https://clients2.google.com/service/update2/crx")) {
+                return 0;
+            }
             let name = suggested_name.map(CefString::to_string).filter(|n| !n.is_empty()).unwrap_or_else(|| "download".to_string());
             let ask = store::setting("ask_save").and_then(|v| v.as_bool()).unwrap_or(false);
             let path = crate::downloads::free_path(&name);
