@@ -710,7 +710,9 @@ impl Gpu {
             match self.ids.get(&key).and_then(|id| self.pics.get_mut(id)) {
                 Some(pic) if Arc::ptr_eq(pic, &icon) || (pic.w == icon.w && pic.h == icon.h && pic.rgba == icon.rgba) => *pic = icon,
                 _ => {
-                    let id = self.pics.len() as u16 + 1;
+                    let Ok(id) = u16::try_from(self.pics.len() + 1) else {
+                        continue;
+                    };
                     self.ids.insert(key, id);
                     self.pics.insert(id, icon);
                 }
