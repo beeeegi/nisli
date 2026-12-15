@@ -177,6 +177,10 @@ fn mark_of(form: &Form, marks: &[store::Mark]) -> Option<usize> {
     }
 }
 
+fn cap(form: &Form) -> usize {
+    if matches!((&form.what, form.focus), (What::Mark(_), 1) | (What::Shortcut(_), 2)) { 8192 } else { 400 }
+}
+
 impl Build {
     fn zone(&mut self, rect: [f32; 4], act: Act) -> bool {
         self.zones.push((rect, act));
@@ -867,7 +871,8 @@ pub fn typed(c: char) {
         match s.form.as_mut() {
             Some(form) => {
                 let at = form.focus;
-                if let Some(field) = form.fields.get_mut(at).filter(|f| f.chars().count() < 400) {
+                let most = cap(form);
+                if let Some(field) = form.fields.get_mut(at).filter(|f| f.chars().count() < most) {
                     field.push(c);
                 }
                 true
@@ -1826,9 +1831,16 @@ pub fn key(code: i32, ctrl: bool, shift: bool, alt: bool) -> bool {
             }),
             0x56 if ctrl => {
                 if let Some(text) = crate::bar::paste(shell::window()) {
-                    for c in text.chars().filter(|c| !c.is_control()) {
-                        typed(c);
-                    }
+                    STATE.with(|s| {
+                        if let Some(form) = s.borrow_mut().form.as_mut() {
+                            let at = form.focus;
+                            let most = cap(form);
+                            if let Some(field) = form.fields.get_mut(at) {
+                                let room = most.saturating_sub(field.chars().count());
+                                field.extend(text.chars().filter(|c| !c.is_control()).take(room));
+                            }
+                        }
+                    });
                 }
             }
             _ if ctrl || alt => return false,
