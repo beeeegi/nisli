@@ -1377,7 +1377,10 @@ fn dragging(hwnd: HWND, x: f32, y: f32) {
         unsafe { ClientToScreen(hwnd, &mut at) };
         match shell::index_of(id) {
             Some(index) => shell::tear(index, grab, at),
-            None => refresh(),
+            None => {
+                unsafe { ReleaseCapture() };
+                refresh();
+            }
         }
         return;
     }
@@ -1455,6 +1458,21 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             }
             0
         }
+        WM_CAPTURECHANGED if lparam as HWND != hwnd => {
+            let stuck = st(|s| {
+                let was = s.drag.take().is_some() | std::mem::replace(&mut s.sizing, false);
+                if was {
+                    s.guide = None;
+                    s.down = Hit::None;
+                }
+                was
+            });
+            if stuck {
+                refresh();
+                overlay::mask();
+            }
+            0
+        }
         WM_TIMER if wparam == 3 => {
             unsafe { KillTimer(hwnd, 3) };
             if st(|s| matches!(s.hover, Hit::Rail(_) | Hit::RailArea) && s.down == Hit::None && s.drag.is_none()) {
@@ -1491,7 +1509,9 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                         s.drag = Some(Drag { id, grab: x - left, from: (x, y), x: left, moved: false });
                     }
                 });
-                unsafe { SetCapture(hwnd) };
+                if st(|s| s.drag.is_some()) {
+                    unsafe { SetCapture(hwnd) };
+                }
                 shell::activate(i);
             }
             set(hwnd, None, Some(now));
