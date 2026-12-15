@@ -897,8 +897,10 @@ pub fn focused(bid: i32) {
 
 pub fn set_ratio(x: f32) {
     with(|s| {
-        let rc = content(s.hwnd);
-        s.ratio = ((x - rc.x as f32) / rc.width.max(1) as f32).clamp(0.22, 0.78);
+        let k = scale(s.hwnd);
+        let rc = crate::devtools::carve(s.hwnd, content(s.hwnd), k);
+        let (pad, gap) = ((6.0 * k).round(), (8.0 * k).round());
+        s.ratio = ((x - rc.x as f32 - pad - gap / 2.0) / (rc.width as f32 - pad * 2.0 - gap).max(1.0)).clamp(0.22, 0.78);
     });
     arrange();
     overlay::mask();
