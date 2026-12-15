@@ -201,7 +201,7 @@ fn took(found: Vec<Mark>, from: &str) {
 }
 
 pub fn marks_from_browser(index: usize) {
-    let Some(source) = browsers().into_iter().nth(index) else {
+    let Some(source) = found().get(index).and_then(|f| browsers().into_iter().find(|s| s.name == f.0)) else {
         return;
     };
     let found = std::fs::read_to_string(source.home.join("Bookmarks")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).map(|v| store::from_chromium(&v)).unwrap_or_default();
@@ -406,7 +406,7 @@ fn fetch(list: Vec<(String, String, bool)>, from: &str) {
 }
 
 pub fn exts_from_browser(index: usize) {
-    let Some(source) = browsers().into_iter().nth(index) else {
+    let Some(source) = found().get(index).and_then(|f| browsers().into_iter().find(|s| s.name == f.0)) else {
         return;
     };
     fetch(rows_of(&source.home.join("Extensions")), source.name);
