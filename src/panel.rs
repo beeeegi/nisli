@@ -1487,7 +1487,7 @@ fn settings(b: &mut Build, w: f32, h: f32, section: usize, scroll: f32, capture:
             for (i, row) in rows.iter().take(800).enumerate() {
                 let day = if row.when == 0 { i64::MIN } else { crate::downloads::day_of(row.when) };
                 if last_day != Some(day) {
-                    let n = rows.iter().filter(|r| (if r.when == 0 { i64::MIN } else { crate::downloads::day_of(r.when) }) == day).count();
+                    let n = rows[i..].iter().take_while(|r| (if r.when == 0 { i64::MIN } else { crate::downloads::day_of(r.when) }) == day).count();
                     entries.push(Err((day, n)));
                     last_day = Some(day);
                 }
