@@ -6,7 +6,7 @@
   D.S = S;
 
   CDP.on('Debugger.scriptParsed', p => {
-    S.scripts.set(p.scriptId, { sid: p.scriptId, url: p.url, start: p.startLine, end: p.endLine, len: p.length, map: p.sourceMapURL, module: p.isModule, ctx: p.executionContextId, embedder: p.embedderName });
+    S.scripts.set(p.scriptId, { sid: p.scriptId, url: p.url, start: p.startLine, col: p.startColumn, end: p.endLine, len: p.length, map: p.sourceMapURL, module: p.isModule, ctx: p.executionContextId, embedder: p.embedderName });
     if (D.onScript) D.onScript(p);
     D.soon('sources');
   });
@@ -29,19 +29,48 @@
     D.testing('Debugger', false);
     D.soon('sources');
   });
+  const frames = new Map();
+  const dropDoc = id => {
+    const u = frames.get(id);
+    const d = S.docs.get(u);
+    frames.delete(id);
+    if (!d || d.frame !== id) return;
+    const o = [...frames].find(x => x[1] === u);
+    if (o) d.frame = o[0];
+    else S.docs.delete(u);
+  };
+  const addDoc = f => {
+    if (!/^https?:/.test(f.url)) return;
+    frames.set(f.id, f.url);
+    if (S.docs.has(f.url)) return;
+    S.docs.set(f.url, { url: f.url, frame: f.id });
+    S.text.delete('doc:' + f.url);
+    fileState.delete('doc:' + f.url);
+    fileState.delete('doc:' + f.url + '|p');
+  };
   CDP.on('Page.frameNavigated', p => {
-    if (p.frame.parentId) return;
+    if (p.frame.parentId) {
+      dropDoc(p.frame.id);
+      addDoc(p.frame);
+      return D.soon('sources');
+    }
     S.scripts.clear();
     S.text.clear();
     fileState.clear();
     S.docs.clear();
+    frames.clear();
     S.docs.set(p.frame.url, { url: p.frame.url, frame: p.frame.id });
+    D.soon('sources');
+  });
+  CDP.on('Page.frameDetached', p => {
+    dropDoc(p.frameId);
     D.soon('sources');
   });
 
   D.resets.push(() => {
     S.scripts.clear();
     S.docs.clear();
+    frames.clear();
     S.text.clear();
     fileState.clear();
     S.file = null;
@@ -59,6 +88,8 @@
     await CDP.try('DOMDebugger.setBreakpointsActive', { active: true });
     const tree = await CDP.try('Page.getFrameTree');
     if (tree) S.docs.set(tree.frameTree.frame.url, { url: tree.frameTree.frame.url, frame: tree.frameTree.frame.id });
+    const walk = t => (t.childFrames || []).forEach(c => (addDoc(c.frame), walk(c)));
+    if (tree) walk(tree.frameTree);
     D.cleanup('debugger', [{ method: 'Debugger.resume' }, { method: 'Debugger.disable' }, { method: 'Overlay.setPausedInDebuggerMessage', params: {} }]);
   });
 
@@ -317,7 +348,7 @@
   D.openUrl = (url, line) => {
     const f = files().find(x => x.url === url);
     D.open('sources');
-    if (f) show(f, line || 0);
+    if (f) show(f, (line || 0) + (f.sid ? S.scripts.get(f.sid).start : 0));
     else D.toast('That file is not loaded any more');
   };
   D.openSheet = (sheetId, line) => {
@@ -347,7 +378,8 @@
     const hi = f.kind === 'css' ? hiCss : f.kind === 'doc' ? hiHtml : hiJs;
     const states = [];
     let state = {};
-    const out = { ls, map, html: new Array(ls.length), hi, states };
+    const s = f.kind === 'js' && S.scripts.get(f.sid);
+    const out = { ls, map, html: new Array(ls.length), hi, states, off: s ? [s.start, s.col] : [0, 0] };
     for (let i = 0; i < ls.length; i++) {
       states[i] = { ...state };
       if (ls.length < 60000) state = { ...hi(ls[i], { ...state }).state };
@@ -355,8 +387,13 @@
     fileState.set(key, out);
     return out;
   }
-  const pos = (L, i) => (L.map && L.map[i]) || [i, 0];
+  const pos = (L, i) => {
+    const [o, c] = (L.map && L.map[i]) || [i, 0];
+    return [o + L.off[0], o ? c : c + L.off[1]];
+  };
   const prettyLine = (L, o, c = 0) => {
+    if (o === L.off[0]) c -= L.off[1];
+    o -= L.off[0];
     if (!L.map) return o;
     let best = 0;
     for (let i = 0; i < L.map.length; i++) if (L.map[i] && (L.map[i][0] < o || (L.map[i][0] === o && L.map[i][1] <= c))) best = i;
