@@ -978,9 +978,10 @@ wrap_download_handler! {
             download_item: Option<&mut DownloadItem>,
             callback: Option<&mut DownloadItemCallback>,
         ) {
+            let private = browser.as_ref().is_some_and(|b| shell::private_bid(b.identifier()));
             let _scope = browser.and_then(|b| shell::scope_of(b.identifier()));
             if let Some(item) = download_item {
-                crate::downloads::update(item, callback.as_deref());
+                crate::downloads::update(item, callback.as_deref(), private);
             }
         }
     }
