@@ -437,18 +437,40 @@ fn shed() {
             .iter()
             .filter(|s| !s.closing)
             .flat_map(|s| {
+                let hidden = s.spaces.iter().enumerate().filter(|(n, _)| *n != s.space).flat_map(move |(n, sp)| {
+                    sp.tabs.iter().enumerate().filter(move |(_, t)| (!t.pinned || hard) && t.browser.is_some()).map(move |(i, t)| (s.hwnd, Some(n), i, t.last))
+                });
                 s.tabs
                     .iter()
                     .enumerate()
                     .filter(|(i, t)| *i != s.active && (!t.pinned || hard) && t.browser.is_some() && s.other != Some(t.id))
-                    .map(|(i, t)| (s.hwnd, i, t.last))
+                    .map(|(i, t)| (s.hwnd, None, i, t.last))
+                    .chain(hidden)
             })
-            .min_by_key(|(_, _, last)| *last)
+            .min_by_key(|(_, space, _, last)| (space.is_none(), *last))
     });
-    if let Some((hwnd, index, _)) = oldest {
+    if let Some((hwnd, space, index, _)) = oldest {
         {
             let _scope = enter(hwnd);
-            sleep(index);
+            match space {
+                Some(n) => {
+                    let gone = with(|s| {
+                        let t = s.spaces.get_mut(n)?.tabs.get_mut(index)?;
+                        let browser = t.browser.take()?;
+                        t.asleep = true;
+                        t.loading = false;
+                        t.watch = None;
+                        t.asked = None;
+                        Some(browser)
+                    })
+                    .flatten();
+                    if let Some(host) = gone.and_then(|b| b.host()) {
+                        host.close_browser(1);
+                        refresh();
+                    }
+                }
+                None => sleep(index),
+            }
         }
         say(&format!("1 tab put to sleep to stay under {:.1} GB", store::limit() as f32 / 1024.0));
     }
