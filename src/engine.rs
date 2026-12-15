@@ -1261,6 +1261,7 @@ pub fn run(sandbox: *mut std::ffi::c_void) -> i32 {
     }
     run_message_loop();
     shutdown();
+    limit::release();
     crate::update::relaunch();
     0
 }

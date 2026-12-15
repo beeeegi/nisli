@@ -71,6 +71,22 @@ pub fn apply() {
     }
 }
 
+pub fn release() {
+    let job = JOB.load(Ordering::Relaxed) as HANDLE;
+    if job.is_null() {
+        return;
+    }
+    let info = JOBOBJECT_CPU_RATE_CONTROL_INFORMATION { ControlFlags: 0, Anonymous: JOBOBJECT_CPU_RATE_CONTROL_INFORMATION_0 { CpuRate: 0 } };
+    unsafe {
+        SetInformationJobObject(
+            job,
+            JobObjectCpuRateControlInformation,
+            (&info as *const JOBOBJECT_CPU_RATE_CONTROL_INFORMATION).cast(),
+            std::mem::size_of::<JOBOBJECT_CPU_RATE_CONTROL_INFORMATION>() as u32,
+        );
+    }
+}
+
 pub fn members() -> Vec<usize> {
     use windows_sys::Win32::System::JobObjects::{JobObjectBasicProcessIdList, QueryInformationJobObject};
     let job = JOB.load(Ordering::Relaxed) as HANDLE;
