@@ -783,6 +783,9 @@ wrap_context_menu_handler! {
                 item.rule = !items.is_empty();
                 items.push(item);
             }
+            let mut list = CefStringList::new();
+            params.dictionary_suggestions(Some(&mut list));
+            let suggested: Vec<String> = list.into_iter().collect();
             let mut rule = !items.is_empty();
             for i in 0..model.count() {
                 let kind = model.type_at(i);
@@ -795,7 +798,7 @@ wrap_context_menu_handler! {
                 }
                 let label = clean(&CefString::from(&model.label_at(i)).to_string());
                 let low = label.to_lowercase();
-                if label.is_empty() || DROP.iter().any(|d| low.contains(d)) {
+                if label.is_empty() || (!suggested.contains(&label) && DROP.iter().any(|d| low.contains(d))) {
                     continue;
                 }
                 let mut item = row(&label, Cmd::Context(model.command_id_at(i)));
