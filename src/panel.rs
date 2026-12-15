@@ -2058,6 +2058,9 @@ pub fn press(x: f32, y: f32) -> bool {
         }
         Act::Flag(key, default) => {
             store::set_setting(key, json!(!flag(key, *default)));
+            if *key == "notify" {
+                shell::notify_sync(None, false);
+            }
             shell::refresh_all();
         }
         Act::HomeCount(count) => {
@@ -2135,6 +2138,7 @@ pub fn press(x: f32, y: f32) -> bool {
             }
         }
         Act::NotifyReset => {
+            shell::notify_sync(None, true);
             store::set_setting("notify_sites", json!({}));
             overlay::toast("Every site will ask again");
         }

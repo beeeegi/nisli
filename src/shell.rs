@@ -3147,6 +3147,34 @@ pub fn notify_sites() -> Vec<String> {
     list
 }
 
+pub fn notify_answered(origin: &str) {
+    let mut list = notify_origins();
+    if !list.iter().any(|o| o == origin) {
+        list.push(origin.to_string());
+        store::set_setting("notify_origins", json!(list));
+    }
+}
+
+pub fn notify_sync(host: Option<&str>, forget: bool) {
+    let Some(ctx) = request_context_get_global_context() else {
+        return;
+    };
+    let on = |origin: &str| !forget && notify_rule(&store::host(origin)) == Some(true);
+    let sites: Vec<String> = store::setting("notify_sites").and_then(|v| v.as_object().map(|m| m.keys().cloned().collect())).unwrap_or_default();
+    let guessed = sites.iter().flat_map(|h| [format!("https://{h}/"), format!("https://www.{h}/")]).filter(|o| !on(o));
+    for origin in notify_origins().into_iter().chain(guessed).filter(|o| host.is_none_or(|h| store::host(o) == h)) {
+        let value = if on(&origin) { ContentSettingValues::ALLOW } else { ContentSettingValues::DEFAULT };
+        ctx.set_content_setting(Some(&CefString::from(origin.as_str())), None, ContentSettingTypes::NOTIFICATIONS, value);
+    }
+    if forget {
+        store::set_setting("notify_origins", json!([]));
+    }
+}
+
+fn notify_origins() -> Vec<String> {
+    store::setting("notify_origins").and_then(|v| v.as_array().map(|list| list.iter().filter_map(|o| o.as_str().map(str::to_string)).collect())).unwrap_or_default()
+}
+
 pub fn open_asleep(url: &str, title: &str) {
     let mut tab = blank(fresh());
     tab.url = url.to_string();
