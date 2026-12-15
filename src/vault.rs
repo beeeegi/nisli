@@ -185,7 +185,7 @@ pub fn noticed(text: &str, host: &str) -> bool {
         !same
     });
     if fresh {
-        overlay::offer(&format!("Save the password for {host}?"), "Save", crate::cmd::Cmd::SaveOffer);
+        overlay::offer(&format!("Save the password for {}?", overlay::short_host(host)), "Save", crate::cmd::Cmd::SaveOffer);
     }
     true
 }

@@ -333,6 +333,17 @@ pub fn offer(text: &str, button: &str, cmd: Cmd) {
     notice(text, Some((button, cmd)));
 }
 
+pub fn short_host(host: &str) -> String {
+    let mut at = 0;
+    while host[at..].chars().count() > 40 {
+        match host[at..].find('.') {
+            Some(dot) if host[at + dot + 1..].contains('.') => at += dot + 1,
+            _ => break,
+        }
+    }
+    if at > 0 { format!("\u{2026}{}", &host[at..]) } else { host.to_string() }
+}
+
 fn notice(text: &str, action: Option<(&str, Cmd)>) {
     let hwnd = window();
     if action.is_some() || offering(hwnd) {

@@ -895,7 +895,7 @@ wrap_permission_handler! {
                 Some(false) => callback.cont(PermissionRequestResult::DENY),
                 None => {
                     let _scope = browser.and_then(|b| shell::scope_of(b.identifier()));
-                    overlay::offer(&format!("Let {host} send you notifications?"), "Allow", Cmd::AllowNotify);
+                    overlay::offer(&format!("Let {} send you notifications?", overlay::short_host(&host)), "Allow", Cmd::AllowNotify);
                     if let Some((old, _)) = ASKING.with(|a| a.borrow_mut().replace((callback.clone(), host))) {
                         old.cont(PermissionRequestResult::DISMISS);
                     }
