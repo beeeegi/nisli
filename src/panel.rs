@@ -314,17 +314,23 @@ impl Build {
         let tx = rect[0] + (12.0 * k).round();
         let cy = rect[1] + rect[3] / 2.0;
         let room = rect[2] - 26.0 * k;
-        let mut shown: String = value.to_string();
-        while strip::est(&shown, 13.5 * k) * 1.04 > room && shown.chars().count() > 1 {
-            shown = shown.chars().skip(1).collect();
+        let mut at = value.len();
+        let mut wide = 0.0;
+        for (i, c) in value.char_indices().rev() {
+            wide += strip::est(&value[i..i + c.len_utf8()], 13.5 * k) * 1.04;
+            if wide > room && at < value.len() {
+                break;
+            }
+            at = i;
         }
+        let shown = &value[at..];
         if value.is_empty() {
             self.text(hint, tx, cy, 13.0 * k, FAINT, room, false);
         } else {
-            self.text(&shown, tx, cy, 13.5 * k, INK, room + 12.0 * k, false);
+            self.text(shown, tx, cy, 13.5 * k, INK, room + 12.0 * k, false);
         }
         if on {
-            let caret = tx + if value.is_empty() { 0.0 } else { strip::est(&shown, 13.5 * k) * 1.04 + 2.0 * k };
+            let caret = tx + if value.is_empty() { 0.0 } else { strip::est(shown, 13.5 * k) * 1.04 + 2.0 * k };
             self.scene.quads.push(Quad { rect: [caret.round(), rect[1] + (9.0 * k).round(), (1.5 * k).max(1.0), rect[3] - (18.0 * k).round()], fill: tone(warm(), 0.9), ..Default::default() });
         }
     }
@@ -1783,7 +1789,11 @@ pub fn key(code: i32, ctrl: bool, shift: bool, alt: bool) -> bool {
             0x56 if ctrl => match crate::bar::paste(shell::window()) {
                 Some(text) => {
                     let line = text.lines().next().unwrap_or("").trim().to_string();
-                    QUERY.with(|q| q.borrow_mut().push_str(&line));
+                    QUERY.with(|q| {
+                        let mut q = q.borrow_mut();
+                        let room = 120usize.saturating_sub(q.chars().count());
+                        q.extend(line.chars().take(room));
+                    });
                     true
                 }
                 None => false,
