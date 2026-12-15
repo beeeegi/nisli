@@ -22,6 +22,14 @@ pub fn found() -> Vec<(&'static str, bool, bool)> {
     list
 }
 
+pub fn history_sources() -> Vec<(usize, &'static str)> {
+    browsers().iter().enumerate().filter(|(_, s)| history_path(s).is_some()).map(|(i, s)| (i, s.name)).collect()
+}
+
+fn history_path(source: &Source) -> Option<PathBuf> {
+    ["History", "places.sqlite"].iter().map(|n| source.home.join(n)).find(|p| p.exists())
+}
+
 pub fn browsers() -> Vec<Source> {
     let local = std::env::var("LOCALAPPDATA").unwrap_or_default();
     let roaming = std::env::var("APPDATA").unwrap_or_default();
@@ -40,8 +48,16 @@ pub fn browsers() -> Vec<Source> {
             let home = if inner.join("Bookmarks").exists() || inner.join("Extensions").exists() { inner } else { home };
             Source { name, home }
         })
-        .filter(|s| s.home.join("Bookmarks").exists() || s.home.join("Extensions").exists())
+        .chain(firefox())
+        .filter(|s| s.home.join("Bookmarks").exists() || s.home.join("Extensions").exists() || s.home.join("History").exists() || s.home.join("places.sqlite").exists())
         .collect()
+}
+
+fn firefox() -> Option<Source> {
+    let profiles = Path::new(&std::env::var("APPDATA").unwrap_or_default()).join("Mozilla").join("Firefox").join("Profiles");
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(profiles).ok()?.flatten().map(|e| e.path()).filter(|p| p.join("places.sqlite").exists()).collect();
+    dirs.sort_by_key(|p| std::cmp::Reverse(std::fs::metadata(p.join("places.sqlite")).and_then(|m| m.modified()).ok()));
+    dirs.into_iter().next().map(|home| Source { name: "Firefox", home })
 }
 
 fn wide(text: &str) -> Vec<u16> {
@@ -182,6 +198,89 @@ pub fn marks_from_browser(index: usize) {
     };
     let found = std::fs::read_to_string(source.home.join("Bookmarks")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).map(|v| store::from_chromium(&v)).unwrap_or_default();
     took(found, source.name);
+}
+
+const WEBKIT_EPOCH: i64 = 11_644_473_600;
+
+fn copy_db(from: &Path, name: &str) -> Result<PathBuf, String> {
+    let dir = std::env::temp_dir().join(format!("nisli-import-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let target = dir.join(name);
+    std::fs::copy(from, &target).map_err(|_| "locked".to_string())?;
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let side = PathBuf::from(format!("{}{suffix}", from.display()));
+        if side.exists() {
+            let _ = std::fs::copy(&side, dir.join(format!("{name}{suffix}")));
+        }
+    }
+    Ok(target)
+}
+
+fn title_or_url(title: Option<String>, url: &str) -> String {
+    title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| store::host(url))
+}
+
+fn read_chromium(db: &Path) -> Result<Vec<store::Import>, rusqlite::Error> {
+    let conn = rusqlite::Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let mut urls = conn.prepare("SELECT id, url, title, visit_count, last_visit_time FROM urls WHERE hidden = 0 AND visit_count > 0 ORDER BY last_visit_time DESC LIMIT 30000")?;
+    let mut visits = conn.prepare("SELECT visit_time FROM visits WHERE url = ?1 ORDER BY visit_time DESC LIMIT 30")?;
+    let rows: Vec<(i64, String, Option<String>, i64, i64)> = urls.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.flatten().collect();
+    let mut out = Vec::with_capacity(rows.len());
+    for (id, url, title, count, last) in rows {
+        if !url.starts_with("http") {
+            continue;
+        }
+        let secs = |t: i64| ((t / 1_000_000) - WEBKIT_EPOCH).max(0) as u64;
+        let times: Vec<u64> = visits.query_map([id], |r| r.get::<_, i64>(0)).map(|it| it.flatten().map(secs).collect()).unwrap_or_default();
+        let last = secs(last);
+        let title = title_or_url(title, &url);
+        out.push(store::Import { url, title, count: count.max(1) as u32, last, times: if times.is_empty() { vec![last] } else { times } });
+    }
+    Ok(out)
+}
+
+fn read_firefox(db: &Path) -> Result<Vec<store::Import>, rusqlite::Error> {
+    let conn = rusqlite::Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let mut urls = conn.prepare("SELECT id, url, title, visit_count, last_visit_date FROM moz_places WHERE visit_count > 0 AND url LIKE 'http%' AND last_visit_date IS NOT NULL ORDER BY last_visit_date DESC LIMIT 30000")?;
+    let mut visits = conn.prepare("SELECT visit_date FROM moz_historyvisits WHERE place_id = ?1 ORDER BY visit_date DESC LIMIT 30")?;
+    let rows: Vec<(i64, String, Option<String>, i64, i64)> = urls.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.flatten().collect();
+    let mut out = Vec::with_capacity(rows.len());
+    for (id, url, title, count, last) in rows {
+        let secs = |t: i64| (t / 1_000_000).max(0) as u64;
+        let times: Vec<u64> = visits.query_map([id], |r| r.get::<_, i64>(0)).map(|it| it.flatten().map(secs).collect()).unwrap_or_default();
+        let last = secs(last);
+        let title = title_or_url(title, &url);
+        out.push(store::Import { url, title, count: count.max(1) as u32, last, times: if times.is_empty() { vec![last] } else { times } });
+    }
+    Ok(out)
+}
+
+pub fn history_from_browser(index: usize) {
+    let Some(source) = browsers().into_iter().nth(index) else {
+        return;
+    };
+    let Some(path) = history_path(&source) else {
+        return overlay::toast(&format!("No history found in {}", source.name));
+    };
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let copy = match copy_db(&path, &name) {
+        Ok(c) => c,
+        Err(_) => return overlay::toast(&format!("Close {} first, it keeps its history locked while it runs", source.name)),
+    };
+    let result = if name == "places.sqlite" { read_firefox(&copy) } else { read_chromium(&copy) };
+    if let Some(dir) = copy.parent() {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    match result {
+        Ok(list) if list.is_empty() => overlay::toast(&format!("{} has no history to bring over", source.name)),
+        Ok(list) => {
+            let total = list.len();
+            let added = store::import_visits(list);
+            shell::refresh_all();
+            overlay::toast(&if added == 0 { format!("All {total} pages from {} were already here", source.name) } else { format!("{added} pages added from {}", source.name) });
+        }
+        Err(e) => overlay::toast(&format!("Could not read the history of {}: {e}", source.name)),
+    }
 }
 
 pub fn marks_from_file(path: &Path) {
@@ -373,6 +472,81 @@ pub fn run(what: u8, index: usize) {
                 exts_from_file(&path);
             }
         }
+        9 => history_from_browser(index),
         _ => exts_from_browser(index),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("nisli-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn chromium_history_is_read() {
+        let dir = scratch("chromium");
+        let db = dir.join("History");
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE urls(id INTEGER PRIMARY KEY, url LONGVARCHAR, title LONGVARCHAR, visit_count INTEGER, typed_count INTEGER, last_visit_time INTEGER, hidden INTEGER);
+             CREATE TABLE visits(id INTEGER PRIMARY KEY, url INTEGER, visit_time INTEGER);
+             INSERT INTO urls VALUES (1,'https://example.com/a','Example A',3,0,13441769230891385,0);
+             INSERT INTO urls VALUES (2,'https://hidden.example/','Hidden',1,0,13441769230891385,1);
+             INSERT INTO urls VALUES (3,'chrome://settings/','Settings',1,0,13441769230891385,0);
+             INSERT INTO urls VALUES (4,'https://notitle.example/','',2,0,13441769140000000,0);
+             INSERT INTO visits VALUES (1,1,13441769230891385);
+             INSERT INTO visits VALUES (2,1,13441768782777317);",
+        )
+        .unwrap();
+        drop(conn);
+        let copy = copy_db(&db, "History").unwrap();
+        let list = read_chromium(&copy).unwrap();
+        assert_eq!(list.len(), 2);
+        let a = list.iter().find(|i| i.url == "https://example.com/a").unwrap();
+        assert_eq!(a.title, "Example A");
+        assert_eq!(a.count, 3);
+        assert_eq!(a.last, 1797295630);
+        assert_eq!(a.times.len(), 2);
+        let b = list.iter().find(|i| i.url == "https://notitle.example/").unwrap();
+        assert_eq!(b.title, "notitle.example");
+        assert_eq!(b.times, vec![b.last]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn firefox_history_is_read() {
+        let dir = scratch("firefox");
+        let db = dir.join("places.sqlite");
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE moz_places(id INTEGER PRIMARY KEY, url LONGVARCHAR, title LONGVARCHAR, visit_count INTEGER, last_visit_date INTEGER);
+             CREATE TABLE moz_historyvisits(id INTEGER PRIMARY KEY, place_id INTEGER, visit_date INTEGER);
+             INSERT INTO moz_places VALUES (1,'https://mozilla.org/','Mozilla',5,1797295630000000);
+             INSERT INTO moz_places VALUES (2,'place:sort=8','Query',1,1797295630000000);
+             INSERT INTO moz_places VALUES (3,'https://never.example/','Never',0,NULL);
+             INSERT INTO moz_historyvisits VALUES (1,1,1797295630000000);
+             INSERT INTO moz_historyvisits VALUES (2,1,1797290000000000);",
+        )
+        .unwrap();
+        drop(conn);
+        let copy = copy_db(&db, "places.sqlite").unwrap();
+        let list = read_firefox(&copy).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].url, "https://mozilla.org/");
+        assert_eq!(list[0].last, 1797295630);
+        assert_eq!(list[0].times.len(), 2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn locked_file_reports_locked() {
+        let missing = scratch("missing").join("nope");
+        assert_eq!(copy_db(&missing, "x").unwrap_err(), "locked");
     }
 }

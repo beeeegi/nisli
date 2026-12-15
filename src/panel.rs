@@ -1372,6 +1372,14 @@ fn settings(b: &mut Build, w: f32, h: f32, section: usize, scroll: f32, capture:
             let used = wrap(b, &items, top + 6.0 * k);
             b.text("Export writes one HTML file that every browser can read.", cx + 22.0 * k, top + used + 26.0 * k, 12.0 * k, strip::HAZE, cw - 44.0 * k, false);
             y += hh + gap;
+            let items: Vec<(&str, String, Act)> = crate::data::history_sources().into_iter().map(|(i, name)| ("download", format!("From {name}"), Act::Data(9, i))).collect();
+            if !items.is_empty() {
+                let hh = (71.0 * k).round() + lines(b, &items) + 50.0 * k;
+                let top = b.sheet_card(cx, y, cw, hh, "History", "Pages you visited elsewhere, so search and the address bar know them.");
+                let used = wrap(b, &items, top + 6.0 * k);
+                b.text("Close the other browser first. It locks its history while it runs.", cx + 22.0 * k, top + used + 26.0 * k, 12.0 * k, strip::HAZE, cw - 44.0 * k, false);
+                y += hh + gap;
+            }
             let saved = vault::hosts().len();
             let items: Vec<(&str, String, Act)> = vec![("download", "Import a CSV".to_string(), Act::Data(3, 0)), ("upload", "Export a CSV".to_string(), Act::Data(4, 0))];
             let hh = (71.0 * k).round() + lines(b, &items) + 68.0 * k;

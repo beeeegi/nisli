@@ -22,6 +22,14 @@ struct Visit {
     times: Vec<u64>,
 }
 
+pub struct Import {
+    pub url: String,
+    pub title: String,
+    pub count: u32,
+    pub last: u64,
+    pub times: Vec<u64>,
+}
+
 pub struct Seen {
     pub title: String,
     pub url: String,
@@ -424,15 +432,57 @@ pub fn visit(url: &str, title: &str) {
             }
             None => h.push(Visit { url: url.to_string(), title: title.to_string(), count: 1, last: now(), times: vec![now()] }),
         }
-        if h.len() > 4000 {
-            h.sort_by(|a, b| b.count.cmp(&a.count));
-            h.truncate(3000);
+        if h.len() > 60000 {
+            h.sort_by(|a, b| b.last.cmp(&a.last));
+            h.truncate(50000);
         }
         h.len() % 12 == 0
     });
     if due {
         save_visits();
     }
+}
+
+pub fn import_visits(list: Vec<Import>) -> usize {
+    let added = VISITS.with(|h| {
+        let mut h = h.borrow_mut();
+        let mut index: std::collections::HashMap<String, usize> = h.iter().enumerate().map(|(i, v)| (v.url.clone(), i)).collect();
+        let mut added = 0;
+        for item in list {
+            match index.get(&item.url) {
+                Some(&i) => {
+                    let v = &mut h[i];
+                    let mut times = std::mem::take(&mut v.times);
+                    times.extend(item.times);
+                    times.sort_unstable();
+                    times.dedup();
+                    if times.len() > 60 {
+                        times.drain(..times.len() - 60);
+                    }
+                    v.times = times;
+                    v.count = v.count.max(item.count);
+                    if item.last > v.last {
+                        v.last = item.last;
+                        v.title = item.title;
+                    }
+                }
+                None => {
+                    let mut times = item.times;
+                    times.sort_unstable();
+                    times.dedup();
+                    if times.len() > 60 {
+                        times.drain(..times.len() - 60);
+                    }
+                    index.insert(item.url.clone(), h.len());
+                    h.push(Visit { url: item.url, title: item.title, count: item.count, last: item.last, times });
+                    added += 1;
+                }
+            }
+        }
+        added
+    });
+    save_visits();
+    added
 }
 
 pub fn save_visits() {

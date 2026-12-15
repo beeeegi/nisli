@@ -423,6 +423,7 @@ fn route(arg: &str) {
             "extsin" => crate::data::exts_from_file(file),
             "extsout" => crate::data::exts_to_file(file),
             "marksfrom" => crate::data::marks_from_browser(path.parse().unwrap_or(0)),
+            "histfrom" => crate::data::history_from_browser(path.parse().unwrap_or(0)),
             "extsfrom" => crate::data::exts_from_browser(path.parse().unwrap_or(0)),
             _ => {}
         }
