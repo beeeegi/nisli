@@ -2391,6 +2391,12 @@ pub fn reload(index: Option<usize>) {
     }
 }
 
+pub fn reload_now(index: Option<usize>) {
+    if let Some(browser) = with(|s| s.tabs.get(index.unwrap_or(s.active)).and_then(|t| t.browser.clone())).flatten() {
+        browser.reload();
+    }
+}
+
 pub fn bookmark() {
     if let Some((title, url)) = with(|s| s.tabs.get(s.active).map(|t| (t.title.clone(), t.url.clone()))).flatten() {
         let added = store::toggle_mark(&title, &url);
