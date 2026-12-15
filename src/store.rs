@@ -62,8 +62,10 @@ pub fn key(text: &str) -> u64 {
 }
 
 pub fn host(url: &str) -> String {
-    let rest = url.split("://").nth(1).unwrap_or(url);
-    rest.split(['/', '?', '#']).next().unwrap_or("").trim_start_matches("www.").to_string()
+    let rest = url.split("://").nth(1);
+    let host = rest.unwrap_or(url).split(['/', '?', '#']).next().unwrap_or("");
+    let host = if rest.is_some() { host.rsplit('@').next().unwrap_or("") } else { host };
+    host.trim_start_matches("www.").to_string()
 }
 
 pub fn host_key(host: &str) -> u64 {
