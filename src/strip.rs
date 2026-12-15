@@ -646,7 +646,7 @@ fn rail_row(b: &mut Build, view: &View, y0: f32) {
         let rect = [x, y0, tw, row];
         b.scene.quads.push(Quad { rect, fill: white(0.13), radius: round, ..Default::default() });
         chip(&mut b.scene, 80.0, "moon-star", [x + inset, y0 + inset, chip_w, chip_w], true, k);
-        b.scene.labels.push(Label { text: name.to_string(), x: x + inset + chip_w + (7.0 * k).round(), y: cy, size: 13.5 * k, color: INK, width: tw, bold: true, ..Default::default() });
+        b.scene.labels.push(Label { text: name.to_string(), x: x + inset + chip_w + (7.0 * k).round(), y: cy, size: 13.5 * k, color: INK, width: tw - inset - chip_w - (7.0 * k).round(), bold: true, ..Default::default() });
         b.zone(Hit::Rail(RailHit::Space(0)), rect, "Nothing here is kept after you close the window");
         x += tw + (2.0 * k).round();
     } else {
@@ -660,7 +660,7 @@ fn rail_row(b: &mut Build, view: &View, y0: f32) {
                 b.scene.quads.push(Quad { rect, fill: white(0.08), radius: round, ..Default::default() });
             }
             chip(&mut b.scene, space.tilt, &space.icon, [x + inset, y0 + inset, chip_w, chip_w], on, k);
-            b.scene.labels.push(Label { text: space.name.clone(), x: x + inset + chip_w + (7.0 * k).round(), y: cy, size: 13.5 * k, color: if on { INK } else { SOFT }, width: tw, bold: on, ..Default::default() });
+            b.scene.labels.push(Label { text: space.name.clone(), x: x + inset + chip_w + (7.0 * k).round(), y: cy, size: 13.5 * k, color: if on { INK } else { SOFT }, width: tw - inset - chip_w - (7.0 * k).round(), bold: on, ..Default::default() });
             b.zone(Hit::Rail(RailHit::Space(i)), rect, &format!("{}   Alt {}", space.name, i + 1));
             x += tw + (2.0 * k).round();
         }
@@ -705,7 +705,7 @@ fn rail_row(b: &mut Build, view: &View, y0: f32) {
             load(key);
             site(&mut b.scene, key, &host, fx + fav_w / 2.0, cy, 16.0 * k, 0);
         }
-        b.scene.labels.push(Label { text: name, x: fx + fav_w + (7.0 * k).round(), y: cy, size: 13.5 * k, color: SOFT, width: tw, ..Default::default() });
+        b.scene.labels.push(Label { text: name, x: fx + fav_w + (7.0 * k).round(), y: cy, size: 13.5 * k, color: SOFT, width: tw - (6.0 * k).round() - fav_w - (7.0 * k).round(), ..Default::default() });
         b.zone(Hit::Rail(RailHit::Mark(i)), rect, &mark.url);
         x += tw + (2.0 * k).round();
     }
