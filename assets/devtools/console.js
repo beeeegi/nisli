@@ -140,7 +140,9 @@
       const a = args[i++];
       if (!a) return (out += h(p));
       if (p === '%c') {
-        style = a ? String(a.value).replace(/(position|url|background-image|display)\s*:[^;]*;?/gi, '') : '';
+        const s = document.createElement('span').style;
+        s.cssText = String(a.value);
+        style = [...s].filter(k => /^(color|background-color|font-|text-|padding|margin|border|line-height|letter-spacing)/.test(k) && !/url\(|image-set\(/i.test(s.getPropertyValue(k))).map(k => `${k}:${s.getPropertyValue(k)}`).join(';');
         return;
       }
       if (p === '%s') out += a.type === 'string' ? h(a.value) : ro(a);
