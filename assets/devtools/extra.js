@@ -186,7 +186,8 @@
     return 'base64';
   }
   const fromB64 = s => {
-    const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/').replace(/\s/g, '') + '==='.slice((s.length + 3) % 4));
+    const t = s.replace(/-/g, '+').replace(/_/g, '/').replace(/\s/g, '');
+    const bin = atob(t + '==='.slice((t.length + 3) % 4));
     try {
       return decodeURIComponent(escape(bin));
     } catch {
