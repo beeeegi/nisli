@@ -67,7 +67,7 @@ pub fn capture(host: &BrowserHost, url: &str, title: &str) {
     if id > 2_100_000_000 {
         NEXT.store(2_000_000_000, Ordering::Relaxed);
     }
-    let mut observer = engine::rewind_watch(url.to_string(), title.to_string());
+    let mut observer = engine::rewind_watch(id, url.to_string(), title.to_string());
     let registration = host.add_dev_tools_message_observer(Some(&mut observer));
     PENDING.with(|p| p.borrow_mut().insert(id, registration));
     let message = json!({ "id": id, "method": "Runtime.evaluate", "params": { "expression": GRAB, "returnByValue": true } });
