@@ -3280,6 +3280,9 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             0
         }
         WM_TIMER if wparam == 7 => {
+            if windows().first() == Some(&hwnd) {
+                store::flush_visits();
+            }
             tick();
             0
         }

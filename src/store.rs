@@ -1,6 +1,6 @@
 use crate::paint;
 use serde_json::{Value, json};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -46,6 +46,7 @@ thread_local! {
     static SETTINGS: RefCell<Value> = const { RefCell::new(Value::Null) };
     static MARKS: RefCell<Vec<Mark>> = const { RefCell::new(Vec::new()) };
     static VISITS: RefCell<Vec<Visit>> = const { RefCell::new(Vec::new()) };
+    static DIRTY: Cell<bool> = const { Cell::new(false) };
 }
 
 pub fn root() -> &'static str {
@@ -439,16 +440,16 @@ pub fn visit(url: &str, title: &str) {
     if !url.starts_with("http") || title.is_empty() {
         return;
     }
-    let due = VISITS.with(|h| {
+    VISITS.with(|h| {
         let mut h = h.borrow_mut();
         match h.iter_mut().find(|v| v.url == url) {
             Some(v) => {
                 let t = now();
-                v.count += 1;
                 v.title = title.to_string();
                 match v.times.last_mut() {
                     Some(prev) if t.saturating_sub(*prev) < 600 => *prev = t,
                     _ => {
+                        v.count += 1;
                         v.times.push(t);
                         if v.times.len() > 60 {
                             v.times.remove(0);
@@ -463,11 +464,8 @@ pub fn visit(url: &str, title: &str) {
             h.sort_by(|a, b| b.last.cmp(&a.last));
             h.truncate(50000);
         }
-        h.len() % 12 == 0
     });
-    if due {
-        save_visits();
-    }
+    DIRTY.set(true);
 }
 
 pub fn import_visits(list: Vec<Import>) -> usize {
@@ -513,10 +511,17 @@ pub fn import_visits(list: Vec<Import>) -> usize {
 }
 
 pub fn save_visits() {
+    DIRTY.set(false);
     let list = VISITS.with(|h| {
         Value::Array(h.borrow().iter().map(|v| json!({ "url": v.url, "title": v.title, "count": v.count, "last": v.last, "times": v.times })).collect())
     });
     let _ = save(&file("history.json"), list.to_string().as_bytes());
+}
+
+pub fn flush_visits() {
+    if DIRTY.get() {
+        save_visits();
+    }
 }
 
 fn matches(v: &Visit, query: &str, site: &str) -> bool {
