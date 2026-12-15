@@ -1,0 +1,258 @@
+#![windows_subsystem = "windows"]
+
+use std::env;
+use std::fs;
+use std::io::Cursor;
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    MessageBoxW, IDYES, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONQUESTION, MB_OK, MB_YESNO,
+};
+
+const VERSION: &str = env!("NISLI_VERSION");
+const MAGIC: &[u8; 8] = b"NISLIPAY";
+const NO_WINDOW: u32 = 0x0800_0000;
+const UNINSTALL_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nisli";
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+fn ask(text: &str, title: &str) -> bool {
+    unsafe { MessageBoxW(std::ptr::null_mut(), wide(text).as_ptr(), wide(title).as_ptr(), MB_YESNO | MB_ICONQUESTION) == IDYES }
+}
+
+fn tell(text: &str, title: &str, error: bool) {
+    let icon = if error { MB_ICONERROR } else { MB_ICONINFORMATION };
+    unsafe {
+        MessageBoxW(std::ptr::null_mut(), wide(text).as_ptr(), wide(title).as_ptr(), MB_OK | icon);
+    }
+}
+
+fn local_appdata() -> PathBuf {
+    PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default())
+}
+
+fn install_dir() -> PathBuf {
+    local_appdata().join("Programs").join("Nisli")
+}
+
+fn start_menu() -> PathBuf {
+    PathBuf::from(env::var_os("APPDATA").unwrap_or_default())
+        .join(r"Microsoft\Windows\Start Menu\Programs")
+        .join("Nisli.lnk")
+}
+
+fn desktop() -> PathBuf {
+    PathBuf::from(env::var_os("USERPROFILE").unwrap_or_default())
+        .join("Desktop")
+        .join("Nisli.lnk")
+}
+
+fn payload_start(exe: &[u8]) -> Option<(usize, usize)> {
+    if exe.len() < 16 || &exe[exe.len() - 8..] != MAGIC {
+        return None;
+    }
+    let size = u64::from_le_bytes(exe[exe.len() - 16..exe.len() - 8].try_into().ok()?) as usize;
+    let end = exe.len() - 16;
+    if size > end {
+        return None;
+    }
+    Some((end - size, end))
+}
+
+fn hidden(program: &str, args: &[&str]) -> bool {
+    Command::new(program)
+        .args(args)
+        .creation_flags(NO_WINDOW)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+fn shortcut(link: &Path, target: &Path, dir: &Path) {
+    let script = format!(
+        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}');$s.TargetPath='{}';$s.WorkingDirectory='{}';$s.IconLocation='{},0';$s.Save()",
+        link.display(),
+        target.display(),
+        dir.display(),
+        target.display()
+    );
+    hidden("powershell.exe", &["-NoProfile", "-NonInteractive", "-Command", &script]);
+}
+
+fn dir_size_kb(dir: &Path) -> u64 {
+    let mut total = 0u64;
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                total += dir_size_kb(&path) * 1024;
+            } else if let Ok(meta) = entry.metadata() {
+                total += meta.len();
+            }
+        }
+    }
+    total / 1024
+}
+
+fn register(dir: &Path) {
+    let exe = dir.join("nisli.exe");
+    let uninstaller = dir.join("uninstall.exe");
+    let entries: Vec<(&str, &str, String)> = vec![
+        ("DisplayName", "REG_SZ", "Nisli".into()),
+        ("DisplayVersion", "REG_SZ", VERSION.into()),
+        ("Publisher", "REG_SZ", "Nisli".into()),
+        ("InstallLocation", "REG_SZ", dir.display().to_string()),
+        ("DisplayIcon", "REG_SZ", exe.display().to_string()),
+        ("UninstallString", "REG_SZ", format!("\"{}\"", uninstaller.display())),
+        ("NoModify", "REG_DWORD", "1".into()),
+        ("NoRepair", "REG_DWORD", "1".into()),
+        ("EstimatedSize", "REG_DWORD", dir_size_kb(dir).to_string()),
+    ];
+    for (name, kind, value) in entries {
+        hidden("reg.exe", &["add", UNINSTALL_KEY, "/v", name, "/t", kind, "/d", &value, "/f"]);
+    }
+}
+
+fn running_in(dir: &Path) -> bool {
+    let probe = dir.join("nisli.dll");
+    probe.exists() && fs::OpenOptions::new().write(true).open(&probe).is_err()
+}
+
+fn extract(payload: &[u8], dir: &Path) -> Result<(), String> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(payload)).map_err(|e| e.to_string())?;
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    for i in 0..archive.len() {
+        let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
+        let Some(rel) = file.enclosed_name() else { continue };
+        let out = dir.join(rel);
+        if file.is_dir() {
+            fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+            continue;
+        }
+        if let Some(parent) = out.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let mut target = fs::File::create(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+        std::io::copy(&mut file, &mut target).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn install(silent: bool) {
+    let exe_path = match env::current_exe() {
+        Ok(p) => p,
+        Err(e) => return tell(&e.to_string(), "Nisli setup", true),
+    };
+    let bytes = match fs::read(&exe_path) {
+        Ok(b) => b,
+        Err(e) => return tell(&e.to_string(), "Nisli setup", true),
+    };
+    let Some((start, end)) = payload_start(&bytes) else {
+        return tell("this setup file is damaged, download it again", "Nisli setup", true);
+    };
+    let dir = install_dir();
+    if !silent && !ask(&format!("Install Nisli {VERSION} for this user?\n\n{}", dir.display()), "Nisli setup") {
+        return;
+    }
+    if running_in(&dir) {
+        tell("Nisli is open. Close it and run setup again.", "Nisli setup", true);
+        return;
+    }
+    if let Err(e) = extract(&bytes[start..end], &dir) {
+        return tell(&format!("install failed: {e}"), "Nisli setup", true);
+    }
+    if let Err(e) = fs::write(dir.join("uninstall.exe"), &bytes[..start]) {
+        return tell(&format!("install failed: {e}"), "Nisli setup", true);
+    }
+    let app = dir.join("nisli.exe");
+    shortcut(&start_menu(), &app, &dir);
+    shortcut(&desktop(), &app, &dir);
+    register(&dir);
+    if silent {
+        return;
+    }
+    if ask("Nisli is installed. Open it now?", "Nisli setup") {
+        let _ = Command::new(&app).current_dir(&dir).spawn();
+    }
+}
+
+fn safe_target(dir: &Path) -> bool {
+    dir == install_dir() && dir.file_name().map(|n| n == "Nisli").unwrap_or(false)
+}
+
+fn uninstall(silent: bool) {
+    let Ok(me) = env::current_exe() else { return };
+    let Some(dir) = me.parent().map(Path::to_path_buf) else { return };
+    if !safe_target(&dir) {
+        return tell("run uninstall from the installed Nisli folder", "Nisli setup", true);
+    }
+    if !silent && !ask("Remove Nisli from this computer?", "Nisli setup") {
+        return;
+    }
+    if running_in(&dir) {
+        tell("Nisli is open. Close it and try again.", "Nisli setup", true);
+        return;
+    }
+    let wipe = !silent && ask("Also delete your Nisli data (history, bookmarks, logins, settings)?", "Nisli setup");
+    let temp = env::temp_dir().join("nisli-remove.exe");
+    if fs::copy(&me, &temp).is_err() {
+        return tell("could not start the remover", "Nisli setup", true);
+    }
+    let mut cmd = Command::new(&temp);
+    cmd.arg("--remove").arg(&dir);
+    if wipe {
+        cmd.arg("--wipe");
+    }
+    let _ = cmd.spawn();
+}
+
+fn remove(dir: &Path, wipe: bool) {
+    if !safe_target(dir) {
+        return;
+    }
+    for _ in 0..40 {
+        if fs::remove_dir_all(dir).is_ok() || !dir.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    let _ = fs::remove_file(start_menu());
+    let _ = fs::remove_file(desktop());
+    hidden("reg.exe", &["delete", UNINSTALL_KEY, "/f"]);
+    if wipe {
+        let data = local_appdata().join("Nisli");
+        if data.file_name().map(|n| n == "Nisli").unwrap_or(false) {
+            let _ = fs::remove_dir_all(data);
+        }
+    }
+    let temp = env::temp_dir().join("nisli-remove.exe");
+    let _ = Command::new("cmd.exe")
+        .args(["/C", "ping -n 3 127.0.0.1 >nul & del /f /q"])
+        .arg(&temp)
+        .creation_flags(NO_WINDOW)
+        .spawn();
+}
+
+fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let silent = args.iter().any(|a| a.eq_ignore_ascii_case("/S") || a == "--silent");
+    if let Some(pos) = args.iter().position(|a| a == "--remove") {
+        if let Some(dir) = args.get(pos + 1) {
+            remove(Path::new(dir), args.iter().any(|a| a == "--wipe"));
+        }
+        return;
+    }
+    let me_is_uninstaller = env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.eq_ignore_ascii_case("uninstall.exe")))
+        .unwrap_or(false);
+    if me_is_uninstaller || args.iter().any(|a| a == "--uninstall") {
+        uninstall(silent);
+    } else {
+        install(silent);
+    }
+}
