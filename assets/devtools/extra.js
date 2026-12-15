@@ -204,8 +204,14 @@
         return decodeURIComponent(s.replace(/\+/g, ' '));
       case 'encurl':
         return encodeURIComponent(s);
-      case 'hex':
-        return s.replace(/\s|0x/g, '').match(/.{1,2}/g).map(b => String.fromCharCode(parseInt(b, 16))).join('');
+      case 'hex': {
+        const bin = s.replace(/\s|0x/g, '').match(/.{1,2}/g).map(b => String.fromCharCode(parseInt(b, 16))).join('');
+        try {
+          return decodeURIComponent(escape(bin));
+        } catch {
+          return bin;
+        }
+      }
       case 'enchex':
         return [...new TextEncoder().encode(s)].map(b => b.toString(16).padStart(2, '0')).join('');
       case 'html': {
