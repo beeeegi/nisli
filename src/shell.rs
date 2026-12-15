@@ -182,7 +182,7 @@ pub fn scope_of(bid: i32) -> Option<Scope> {
 }
 
 fn scope_of_tab(id: u32) -> Option<Scope> {
-    let hwnd = SHELLS.with(|s| s.borrow().iter().find(|s| s.tabs.iter().any(|t| t.id == id)).map(|s| s.hwnd))?;
+    let hwnd = SHELLS.with(|s| s.borrow().iter().find(|s| s.tabs.iter().chain(s.spaces.iter().flat_map(|sp| sp.tabs.iter())).any(|t| t.id == id)).map(|s| s.hwnd))?;
     Some(enter(hwnd))
 }
 
@@ -1879,6 +1879,7 @@ const PLAYING: &str = "(()=>{try{if(navigator.mediaSession&&navigator.mediaSessi
 
 fn tick() {
     let minutes = store::setting("space_minutes").and_then(|v| v.as_u64()).unwrap_or(30);
+    let mut probe = Vec::new();
     if minutes > 0 {
         let gone: Vec<Browser> = with(|s| {
             let now = s.space;
@@ -1887,8 +1888,16 @@ fn tick() {
                 .enumerate()
                 .filter(|(i, sp)| *i != now && sp.left.elapsed() > Duration::from_secs(minutes * 60))
                 .flat_map(|(_, sp)| sp.tabs.iter_mut())
-                .filter(|t| !t.pinned)
+                .filter(|t| !t.pinned && t.browser.is_some() && t.last.elapsed() > Duration::from_secs(minutes * 60))
                 .filter_map(|t| {
+                    let Some(when) = t.asked else {
+                        t.asked = Some(Instant::now());
+                        probe.push((t.id, t.browser.as_ref()?.host()?));
+                        return None;
+                    };
+                    if when.elapsed() < Duration::from_secs(40) {
+                        return None;
+                    }
                     let browser = t.browser.take()?;
                     t.asleep = true;
                     t.loading = false;
@@ -1913,6 +1922,7 @@ fn tick() {
         let mut drop = Vec::new();
         for (i, t) in s.tabs.iter_mut().enumerate() {
             if i == active || other == Some(t.id) || t.pinned || t.browser.is_none() || t.last.elapsed() < limit {
+                t.asked = None;
                 continue;
             }
             match t.asked {
@@ -1933,13 +1943,30 @@ fn tick() {
     let Some((ask, drop)) = due else {
         return;
     };
-    for (id, host) in ask {
+    for (id, host) in ask.into_iter().chain(probe) {
         let mut observer = engine::watch();
         let registration = host.add_dev_tools_message_observer(Some(&mut observer));
         let message = json!({ "id": id, "method": "Runtime.evaluate", "params": { "expression": PLAYING, "returnByValue": true } });
         host.send_dev_tools_message(Some(message.to_string().as_bytes()));
+        if let Some(browser) = host.browser() {
+            let code = CefString::from(format!("{PLAYING}&&console.log('nisli-playing')").as_str());
+            let mut ids = CefStringList::new();
+            browser.frame_identifiers(Some(&mut ids));
+            let raw: *mut sys::_cef_string_list_t = (&mut ids).into();
+            for i in 0..unsafe { sys::cef_string_list_size(raw) } {
+                let id = unsafe {
+                    let mut value: sys::cef_string_t = std::mem::zeroed();
+                    let got = (sys::cef_string_list_value(raw, i, &mut value) > 0).then(|| CefString::from(std::ptr::from_ref(&value)).to_string());
+                    sys::cef_string_utf16_clear(&mut value);
+                    got
+                };
+                if let Some(frame) = id.and_then(|f| browser.frame_by_identifier(Some(&CefString::from(f.as_str())))).filter(|f| f.is_main() == 0) {
+                    frame.execute_java_script(Some(&code), None, 0);
+                }
+            }
+        }
         with(|s| {
-            if let Some(t) = s.tabs.iter_mut().find(|t| t.id == id) {
+            if let Some(t) = s.tabs.iter_mut().chain(s.spaces.iter_mut().flat_map(|sp| sp.tabs.iter_mut())).find(|t| t.id == id) {
                 t.watch = registration;
             }
         });
@@ -1951,24 +1978,35 @@ fn tick() {
 }
 
 pub fn answered(id: u32, playing: bool) {
+    if !playing {
+        return;
+    }
     let Some(_scope) = scope_of_tab(id) else {
         return;
     };
-    let index = with(|s| {
-        let at = s.tabs.iter().position(|t| t.id == id)?;
-        let t = &mut s.tabs[at];
+    with(|s| {
+        let t = s.tabs.iter_mut().chain(s.spaces.iter_mut().flat_map(|sp| sp.tabs.iter_mut())).find(|t| t.id == id)?;
         t.asked.take()?;
-        if playing {
-            t.last = Instant::now();
-            None
-        } else {
-            Some(at)
-        }
-    })
-    .flatten();
-    if let Some(index) = index {
-        sleep(index);
-    }
+        t.last = Instant::now();
+        Some(())
+    });
+}
+
+pub fn playing(bid: i32) {
+    let Some(_scope) = scope_of(bid) else {
+        parked(bid, |t| {
+            if t.asked.take().is_some() {
+                t.last = Instant::now();
+            }
+        });
+        return;
+    };
+    with(|s| {
+        let t = s.tabs.iter_mut().find(|t| t.bid() == bid)?;
+        t.asked.take()?;
+        t.last = Instant::now();
+        Some(())
+    });
 }
 
 fn save_session() {
