@@ -2506,12 +2506,8 @@ fn tab_mut<R>(bid: i32, f: impl FnOnce(&mut Tab) -> R) -> Option<R> {
     with(|s| s.tabs.iter_mut().find(|t| t.bid() == bid).map(f)).flatten()
 }
 
-fn parked(bid: i32, f: impl FnOnce(&mut Tab)) {
-    SHELLS.with(|s| {
-        if let Some(tab) = s.borrow_mut().iter_mut().flat_map(|s| s.spaces.iter_mut()).flat_map(|sp| sp.tabs.iter_mut()).find(|t| t.bid() == bid) {
-            f(tab);
-        }
-    });
+fn parked<R>(bid: i32, f: impl FnOnce(&mut Tab) -> R) -> Option<R> {
+    SHELLS.with(|s| s.borrow_mut().iter_mut().flat_map(|s| s.spaces.iter_mut()).flat_map(|sp| sp.tabs.iter_mut()).find(|t| t.bid() == bid).map(f))
 }
 
 const TILTS: [f32; 8] = [0.0, -44.0, 56.0, 24.0, -80.0, 100.0, -20.0, 140.0];
@@ -2781,6 +2777,11 @@ pub fn loading(bid: i32, loading: bool, back: bool, forward: bool) {
         return;
     }
     let Some(_scope) = scope_of(bid) else {
+        parked(bid, |t| {
+            t.loading = loading;
+            t.back = back;
+            t.forward = forward;
+        });
         return;
     };
     let page = tab_mut(bid, |t| {
@@ -2838,16 +2839,17 @@ pub fn park(bid: i32, has_page: bool) -> Option<Browser> {
 }
 
 pub fn favicon(bid: i32, url: String) {
-    let Some(_scope) = scope_of(bid) else {
-        return;
-    };
-    let found = tab_mut(bid, |t| {
+    let pick = |t: &mut Tab| {
         if t.icon_url == url {
             return None;
         }
         t.icon_url = url.clone();
         Some((t.browser.clone(), store::host_key(&store::host(&t.url))))
-    })
+    };
+    let found = match scope_of(bid) {
+        Some(_scope) => tab_mut(bid, pick),
+        None => parked(bid, pick),
+    }
     .flatten();
     if let Some((Some(browser), alias)) = found {
         if let Some(host) = browser.host() {
@@ -2859,6 +2861,7 @@ pub fn favicon(bid: i32, url: String) {
 
 pub fn iconed(bid: i32, key: u64) {
     let Some(_scope) = scope_of(bid) else {
+        parked(bid, |t| t.icon = key);
         return;
     };
     tab_mut(bid, |t| t.icon = key);
