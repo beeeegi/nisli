@@ -219,11 +219,16 @@ fn detach_target(target: i32, cleanup: &[String]) {
                 host.send_dev_tools_message(Some(v.to_string().as_bytes()));
             }
         }
-        for method in ["Overlay.setInspectMode", "Overlay.hideHighlight", "Fetch.disable", "Debugger.disable", "Overlay.disable", "CSS.disable", "DOM.disable", "Log.disable"] {
+        for group in ["console", "nisli-el", "nisli-ev"] {
+            id += 1;
+            host.send_dev_tools_message(Some(json!({ "id": id, "method": "Runtime.releaseObjectGroup", "params": { "objectGroup": group } }).to_string().as_bytes()));
+        }
+        for method in ["Overlay.setInspectMode", "Overlay.hideHighlight", "Fetch.disable", "Debugger.disable", "Overlay.disable", "CSS.disable", "DOM.disable", "Log.disable", "Runtime.disable", "Page.disable", "IndexedDB.disable", "Network.disable"] {
             id += 1;
             let params = if method == "Overlay.setInspectMode" { json!({ "mode": "none" }) } else { json!({}) };
             host.send_dev_tools_message(Some(json!({ "id": id, "method": method, "params": params }).to_string().as_bytes()));
         }
+        shell::rechoke(&host);
     }
 }
 
