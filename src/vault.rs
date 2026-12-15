@@ -364,15 +364,26 @@ fn finish(mut vault: Map<String, Value>, pin: &str, kept: Option<String>) {
                 vault.insert("sites".to_string(), json!({}));
             }
             let mut added = 0;
+            let mut skipped = 0;
             if let Some(sites) = vault.get_mut("sites").and_then(Value::as_object_mut) {
                 for (host, user, pass) in list {
+                    if sites.contains_key(&host) {
+                        skipped += 1;
+                        continue;
+                    }
                     if let Some(sealed) = crypt(json!({ "u": user, "p": pass }).to_string().as_bytes(), Some(pin), true) {
                         sites.insert(host, json!(hex(&sealed)));
                         added += 1;
                     }
                 }
             }
-            if write(&vault) { format!("{added} {} imported into the vault", if added == 1 { "password" } else { "passwords" }) } else { "The vault could not be written".to_string() }
+            if !write(&vault) {
+                "The vault could not be written".to_string()
+            } else if skipped > 0 {
+                format!("{added} imported, {skipped} already in the vault")
+            } else {
+                format!("{added} {} imported into the vault", if added == 1 { "password" } else { "passwords" })
+            }
         }
         Some(Job::Export(path)) => {
             let mut out = String::from("name,url,username,password\n");
