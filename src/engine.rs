@@ -968,7 +968,7 @@ wrap_request_handler! {
     impl RequestHandler {
         fn resource_request_handler(
             &self,
-            _browser: Option<&mut Browser>,
+            browser: Option<&mut Browser>,
             _frame: Option<&mut Frame>,
             request: Option<&mut Request>,
             is_navigation: ::std::os::raw::c_int,
@@ -978,6 +978,10 @@ wrap_request_handler! {
         ) -> Option<ResourceRequestHandler> {
             let sub = request.is_some_and(|r| r.resource_type() == ResourceType::SUB_FRAME);
             if (is_navigation != 0 && !sub) || !block::enabled() {
+                return None;
+            }
+            let site = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
+            if block::spared(&store::host(&site)) {
                 return None;
             }
             Some(Guard::new(request_initiator.map(CefString::to_string).unwrap_or_default()))
