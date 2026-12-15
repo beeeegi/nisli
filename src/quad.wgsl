@@ -25,7 +25,7 @@ struct Varying {
 @vertex
 fn vs(@builtin(vertex_index) i: u32, in: Instance) -> Varying {
     let corner = vec2f(f32(i & 1u), f32((i >> 1u) & 1u));
-    let grow = in.params.z + 1.0;
+    let grow = in.params.z * select(1.0, 1.5, in.params.w > 1.5) + 1.0;
     let p = in.rect.xy - vec2f(grow) + corner * (in.rect.zw + vec2f(grow * 2.0));
     var out: Varying;
     out.pos = vec4f(p.x / view.size.x * 2.0 - 1.0, 1.0 - p.y / view.size.y * 2.0, 0.0, 1.0);
