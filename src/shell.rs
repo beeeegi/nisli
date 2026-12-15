@@ -1542,7 +1542,7 @@ fn choke(host: &BrowserHost, rate: Option<f64>) {
         "params": { "offline": false, "latency": 0, "downloadThroughput": rate.unwrap_or(-1.0), "uploadThroughput": -1 }
     });
     host.send_dev_tools_message(Some(message.to_string().as_bytes()));
-    if rate.is_none() {
+    if rate.is_none() && !host.browser().is_some_and(|b| crate::devtools::attached(b.identifier())) {
         host.send_dev_tools_message(Some(switch.to_string().as_bytes()));
     }
 }
