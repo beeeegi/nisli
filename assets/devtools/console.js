@@ -23,6 +23,7 @@
 
   const where = f => (f ? { url: f.url, line: f.lineNumber, col: f.columnNumber, sid: f.scriptId } : null);
   CDP.on('Runtime.consoleAPICalled', p => {
+    if (/^nisli-(watch-|playing$)/.test(p.args && p.args[0] && p.args[0].value)) return;
     if (p.type === 'clear') {
       C.items = [];
       C.errors = 0;
