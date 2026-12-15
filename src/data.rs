@@ -100,6 +100,7 @@ fn from_html(text: &str) -> Vec<Mark> {
     let lower = text.to_ascii_lowercase();
     let mut stack: Vec<(Option<String>, Vec<Mark>)> = vec![(None, Vec::new())];
     let mut pending: Option<String> = None;
+    let mut skipped = 0;
     let mut at = 0;
     while let Some(found) = lower[at..].find('<') {
         let start = at + found;
@@ -110,10 +111,17 @@ fn from_html(text: &str) -> Vec<Mark> {
             pending = Some(plain(text[open..close].trim()));
             at = close;
         } else if rest.starts_with("<dl") {
-            stack.push((pending.take(), Vec::new()));
+            if stack.len() < 16 {
+                stack.push((pending.take(), Vec::new()));
+            } else {
+                pending = None;
+                skipped += 1;
+            }
             at = start + 3;
         } else if rest.starts_with("</dl") {
-            if stack.len() > 1 {
+            if skipped > 0 {
+                skipped -= 1;
+            } else if stack.len() > 1 {
                 let (name, kids) = stack.pop().unwrap_or((None, Vec::new()));
                 let top = stack.last_mut().map(|s| &mut s.1);
                 if let Some(top) = top {
