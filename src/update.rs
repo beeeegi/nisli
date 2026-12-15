@@ -194,7 +194,7 @@ fn sha256(data: &[u8]) -> Result<String, String> {
     Ok(out.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn place(from: &Path, to: &Path, moved: &mut Vec<(PathBuf, PathBuf)>) -> std::io::Result<()> {
+fn place(from: &Path, to: &Path, moved: &mut Vec<(Option<PathBuf>, PathBuf)>) -> std::io::Result<()> {
     for entry in std::fs::read_dir(from)?.filter_map(Result::ok) {
         let src = entry.path();
         let dst = to.join(entry.file_name());
@@ -207,7 +207,9 @@ fn place(from: &Path, to: &Path, moved: &mut Vec<(PathBuf, PathBuf)>) -> std::io
             let old = PathBuf::from(format!("{}.old", dst.display()));
             let _ = std::fs::remove_file(&old);
             std::fs::rename(&dst, &old)?;
-            moved.push((old, dst.clone()));
+            moved.push((Some(old), dst.clone()));
+        } else {
+            moved.push((None, dst.clone()));
         }
         if std::fs::rename(&src, &dst).is_err() {
             std::fs::copy(&src, &dst)?;
@@ -229,8 +231,12 @@ pub fn apply() {
     if let Err(e) = place(&dir, &home, &mut moved) {
         for (old, dst) in moved.into_iter().rev() {
             let _ = std::fs::remove_file(&dst);
-            let _ = std::fs::rename(&old, &dst);
+            if let Some(old) = old {
+                let _ = std::fs::rename(&old, &dst);
+            }
         }
+        let _ = std::fs::remove_dir_all(&base);
+        STATE.store(IDLE, Ordering::Relaxed);
         return overlay::toast(&format!("Update failed: {e}"));
     }
     let _ = std::fs::remove_dir_all(&base);
