@@ -85,7 +85,11 @@ pub fn scan(dir: &Path) -> Vec<Ext> {
             continue;
         };
         let mut versions: Vec<_> = versions.flatten().map(|v| v.path()).filter(|p| p.is_dir()).collect();
-        versions.sort();
+        versions.sort_by_key(|p| {
+            let n = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            let (v, k) = n.rsplit_once('_').unwrap_or((n, "0"));
+            (v.split('.').map(|x| x.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>(), k.parse::<u64>().unwrap_or(0))
+        });
         let Some(dir) = versions.pop() else {
             continue;
         };
