@@ -970,13 +970,14 @@ wrap_request_handler! {
             &self,
             _browser: Option<&mut Browser>,
             _frame: Option<&mut Frame>,
-            _request: Option<&mut Request>,
+            request: Option<&mut Request>,
             is_navigation: ::std::os::raw::c_int,
             _is_download: ::std::os::raw::c_int,
             request_initiator: Option<&CefString>,
             _disable_default_handling: Option<&mut ::std::os::raw::c_int>,
         ) -> Option<ResourceRequestHandler> {
-            if is_navigation != 0 || !block::enabled() {
+            let sub = request.is_some_and(|r| r.resource_type() == ResourceType::SUB_FRAME);
+            if (is_navigation != 0 && !sub) || !block::enabled() {
                 return None;
             }
             Some(Guard::new(request_initiator.map(CefString::to_string).unwrap_or_default()))
