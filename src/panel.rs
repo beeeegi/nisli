@@ -1712,15 +1712,25 @@ fn apply(act: &Act, rect: [f32; 4], x: f32) {
     match act {
         Act::RamTrack => {
             let mb = ((p * 4096.0 / 128.0).round() * 128.0).clamp(512.0, 4096.0) as u32;
+            if store::limit() == mb {
+                return;
+            }
             store::set_setting("limit_mb", json!(mb));
         }
         Act::CpuTrack => {
-            store::set_setting("cpu_pct", json!((p * 100.0).round().clamp(5.0, 100.0) as u32));
+            let pct = (p * 100.0).round().clamp(5.0, 100.0) as u32;
+            if limit::cpu() == pct && limit::flag("cpu_on") {
+                return;
+            }
+            store::set_setting("cpu_pct", json!(pct));
             store::set_setting("cpu_on", json!(true));
             limit::apply();
         }
         Act::Mist => {
             let amount = (p * 30.0).round() / 20.0;
+            if paint::mist() == amount {
+                return;
+            }
             paint::set_mist(amount);
             store::set_setting("mist", json!(amount));
         }
