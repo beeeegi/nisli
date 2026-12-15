@@ -2,6 +2,7 @@ use crate::paint;
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -81,10 +82,27 @@ fn read(path: &Path) -> Option<Value> {
     serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()
 }
 
+pub fn load(path: &Path) -> io::Result<Value> {
+    let found = fs::read_to_string(path).and_then(|text| serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(io::Error::from));
+    if found.as_ref().is_err_and(|e| e.kind() != io::ErrorKind::NotFound) {
+        let _ = fs::rename(path, path.with_added_extension("bad"));
+    }
+    found
+}
+
+pub fn save(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let tmp = path.with_added_extension("tmp");
+    let mut out = fs::File::create(&tmp)?;
+    out.write_all(bytes)?;
+    out.sync_all()?;
+    drop(out);
+    fs::rename(tmp, path)
+}
+
 pub fn init(root: &str) {
     let _ = ROOT.set(root.to_string());
     let _ = fs::create_dir_all(file("icons"));
-    let settings = read(&file("settings.json")).filter(Value::is_object).unwrap_or_else(|| json!({}));
+    let settings = load(&file("settings.json")).ok().filter(Value::is_object).unwrap_or_else(|| json!({}));
     if let Some(name) = settings.get("theme").and_then(Value::as_str) {
         paint::set_theme(name);
     }
@@ -102,18 +120,20 @@ pub fn init(root: &str) {
         paint::set_pace(pace as f32);
     }
     SETTINGS.with(|s| *s.borrow_mut() = settings);
-    let marks = match read(&file("bookmarks.json")) {
-        Some(saved) => parse(&saved),
-        None => {
+    let marks = match load(&file("bookmarks.json")) {
+        Ok(saved) => parse(&saved),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
             let found = import();
             if !found.is_empty() {
                 write_marks(&found);
             }
             found
         }
+        Err(_) => Vec::new(),
     };
     MARKS.with(|m| *m.borrow_mut() = marks);
-    let visits = read(&file("history.json"))
+    let visits = load(&file("history.json"))
+        .ok()
         .and_then(|v| v.as_array().cloned())
         .unwrap_or_default()
         .iter()
@@ -155,7 +175,7 @@ fn dump(marks: &[Mark]) -> Value {
 }
 
 fn write_marks(marks: &[Mark]) {
-    let _ = fs::write(file("bookmarks.json"), serde_json::to_string_pretty(&dump(marks)).unwrap_or_default());
+    let _ = save(&file("bookmarks.json"), serde_json::to_string_pretty(&dump(marks)).unwrap_or_default().as_bytes());
 }
 
 pub fn from_chromium(doc: &Value) -> Vec<Mark> {
@@ -332,10 +352,13 @@ pub fn setting(key: &str) -> Option<Value> {
 pub fn set_setting(key: &str, value: Value) {
     SETTINGS.with(|s| {
         let mut s = s.borrow_mut();
+        if s.get(key) == Some(&value) {
+            return;
+        }
         if let Some(map) = s.as_object_mut() {
             map.insert(key.to_string(), value);
         }
-        let _ = fs::write(file("settings.json"), serde_json::to_string_pretty(&*s).unwrap_or_default());
+        let _ = save(&file("settings.json"), serde_json::to_string_pretty(&*s).unwrap_or_default().as_bytes());
     });
 }
 
@@ -493,7 +516,7 @@ pub fn save_visits() {
     let list = VISITS.with(|h| {
         Value::Array(h.borrow().iter().map(|v| json!({ "url": v.url, "title": v.title, "count": v.count, "last": v.last, "times": v.times })).collect())
     });
-    let _ = fs::write(file("history.json"), list.to_string());
+    let _ = save(&file("history.json"), list.to_string().as_bytes());
 }
 
 fn matches(v: &Visit, query: &str, site: &str) -> bool {
@@ -542,17 +565,20 @@ pub fn forget_shown(query: &str, from: u64, to: u64, site: &str) -> usize {
         h.retain(|v| v.count > 0);
     });
     save_visits();
+    let _ = fs::remove_file(file("history.json").with_added_extension("bad"));
     gone
 }
 
 pub fn forget(url: &str) {
     VISITS.with(|h| h.borrow_mut().retain(|v| v.url != url));
     save_visits();
+    let _ = fs::remove_file(file("history.json").with_added_extension("bad"));
 }
 
 pub fn forget_all() {
     VISITS.with(|h| h.borrow_mut().clear());
     save_visits();
+    let _ = fs::remove_file(file("history.json").with_added_extension("bad"));
 }
 
 pub fn recall(query: &str, most: usize) -> Vec<(String, String)> {
@@ -566,11 +592,11 @@ pub fn recall(query: &str, most: usize) -> Vec<(String, String)> {
 }
 
 pub fn save_session(state: &Value) {
-    let _ = fs::write(file("session.json"), state.to_string());
+    let _ = save(&file("session.json"), state.to_string().as_bytes());
 }
 
 pub fn load_session() -> Option<Value> {
-    read(&file("session.json"))
+    load(&file("session.json")).ok()
 }
 
 fn icon_file(key: u64) -> PathBuf {

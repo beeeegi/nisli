@@ -46,7 +46,7 @@ fn load(root: &str) {
         let fresh = fs::metadata(&path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age < WEEK);
         if !fresh {
             if let Some(text) = fetch(url).filter(|t| t.len() > 20_000) {
-                let _ = fs::write(&path, text);
+                let _ = crate::store::save(&path, text.as_bytes());
             }
         }
         if let Ok(text) = fs::read_to_string(&path) {
