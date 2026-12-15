@@ -50,7 +50,7 @@
     proxy: 'Send this one tab through Burp, ZAP, Tor or any proxy while every other tab browses normally.',
     xray: 'A plain-English security report for this page, built from its headers, cookies, TLS and markup.',
     secrets: 'Keys, tokens and internal addresses left inside this page’s scripts, responses and storage.',
-    sinks: 'Watches the calls that turn text into code (innerHTML, eval, document.write…) and shows what reached them.',
+    sinks: 'Watches the calls that turn text into code (innerHTML, document.write…) and shows what reached them.',
     stack: 'What this site is built with, detected locally from its code and headers. Nothing is looked up online.',
     jars: 'Saved logins for this site. Switch jars to test whether one account can reach another’s data.',
     decoder: 'Paste or select any scrambled text (Base64, JWT, hex, URL encoding) and turn it back into something readable.',
