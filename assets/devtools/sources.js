@@ -184,7 +184,8 @@
   }
 
   function pretty(src) {
-    let out = '';
+    const done = [];
+    let cur = '';
     let ind = 0;
     const map = [];
     let line = 0;
@@ -196,11 +197,14 @@
     let esc = false;
     let paren = 0;
     const nl = () => {
-      out = out.replace(/[ \t]+$/, '');
-      out += '\n' + '  '.repeat(Math.max(0, ind));
+      let end = cur.length;
+      while (end > 0 && (cur[end - 1] === ' ' || cur[end - 1] === '\t')) end--;
+      done.push(cur.slice(0, end));
+      cur = '  '.repeat(Math.max(0, ind));
       line++;
       lineStart = true;
     };
+    const blank = () => done.length > 0 && !/\S/.test(cur);
     for (let i = 0; i < src.length; i++) {
       const c = src[i];
       if (lineStart) {
@@ -212,7 +216,7 @@
         ocol = 0;
       } else ocol++;
       if (q) {
-        out += c;
+        cur += c;
         if (esc) esc = false;
         else if (c === '\\') esc = true;
         else if (c === q) q = null;
@@ -220,13 +224,13 @@
       }
       if (c === '"' || c === "'" || c === '`') {
         q = c;
-        out += c;
+        cur += c;
         continue;
       }
       if (c === '/' && src[i + 1] === '/') {
         const e = src.indexOf('\n', i);
         const end = e < 0 ? src.length : e;
-        out += src.slice(i, end);
+        cur += src.slice(i, end);
         ocol += end - i - 1;
         i = end - 1;
         continue;
@@ -234,7 +238,7 @@
       if (c === '/' && src[i + 1] === '*') {
         const e = src.indexOf('*/', i + 2);
         const end = e < 0 ? src.length : e + 2;
-        out += src.slice(i, end);
+        cur += src.slice(i, end);
         i = end - 1;
         continue;
       }
@@ -244,28 +248,28 @@
       if (c === '(') paren++;
       if (c === ')') paren = Math.max(0, paren - 1);
       if (c === '{') {
-        out += '{';
+        cur += '{';
         ind++;
         nl();
         continue;
       }
       if (c === '}') {
         ind = Math.max(0, ind - 1);
-        if (!/\n\s*$/.test(out)) nl();
-        else out = out.replace(/[ \t]*$/, '  '.repeat(ind));
-        out += '}';
+        if (!blank()) nl();
+        else cur = cur.replace(/[ \t]*$/, '  '.repeat(ind));
+        cur += '}';
         if (src[i + 1] !== ';' && src[i + 1] !== ',' && src[i + 1] !== ')' && src[i + 1] !== '.') nl();
         continue;
       }
       if (c === ';' && paren === 0) {
-        out += ';';
+        cur += ';';
         nl();
         continue;
       }
-      if ((c === ' ' || c === '\t') && /\n\s*$/.test(out)) continue;
-      out += c;
+      if ((c === ' ' || c === '\t') && blank()) continue;
+      cur += c;
     }
-    return { text: out.replace(/\n\s*\n/g, '\n'), map };
+    return { text: done.concat(cur).join('\n').replace(/\n\s*\n/g, '\n'), map };
   }
 
   const fileState = new Map();
