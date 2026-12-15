@@ -93,7 +93,7 @@
       const e = (pr.entries || []).map(x => (x.key ? `${preview(x.key, true)} => ` : '') + preview(x.value, true)).join(', ');
       return `<span>${h(pr.description)}</span> {${e}${pr.overflow ? ', …' : ''}}`;
     }
-    if (pr.type !== 'object') return pv(pr);
+    if (pr.type !== 'object') return pv({ ...pr, value: pr.description });
     if (inner) return `<span>${h(pr.description === 'Object' ? '{…}' : pr.description)}</span>`;
     const head = pr.description && pr.description !== 'Object' ? `<span>${h(pr.description)}</span> ` : '';
     return `${head}{${pr.properties.map(p => `<span class="okey">${h(p.name)}</span>: ${pv(p)}`).join(', ')}${pr.overflow ? ', …' : ''}}`;
