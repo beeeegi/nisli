@@ -1561,6 +1561,12 @@ pub fn throttle() {
     }
 }
 
+pub fn rechoke(host: &BrowserHost) {
+    if let Some(rate) = limit::net_rate() {
+        choke(host, Some(rate));
+    }
+}
+
 pub fn relayout() {
     for hwnd in windows() {
         let _scope = enter(hwnd);
