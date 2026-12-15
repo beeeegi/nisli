@@ -94,12 +94,17 @@
   };
   A.jartry = () => {
     const url = (J.path || st.target.url).trim();
-    if (!/^https?:\/\//.test(url)) return D.toast('Use a full http(s) URL');
+    if (!/^https?:\/\//.test(url) || !URL.canParse(url)) return D.toast('Use a full http(s) URL');
+    const u = new URL(url);
+    const sends = c => {
+      const d = c.domain.replace(/^\./, '');
+      const p = c.path || '/';
+      return (u.hostname === d || (c.domain.startsWith('.') && u.hostname.endsWith('.' + d))) && (!c.secure || u.protocol === 'https:' || /^(localhost|127(\.\d+){3}|\[::1\])$|\.localhost$/.test(u.hostname)) && (u.pathname === p || u.pathname.startsWith(p.endsWith('/') ? p : p + '/')) && (c.session || !(c.expires > 0) || c.expires * 1000 > Date.now());
+    };
     const list = [...jars(), { name: 'Guest', cookies: [] }];
     J.results = list.map(j => ({ name: j.name, key: 'jar:' + j.name + ':' + Date.now() }));
     list.forEach((j, i) => {
-      const host = D.hostOf(url);
-      const cookie = j.cookies.filter(c => host.endsWith(c.domain.replace(/^\./, ''))).map(c => `${c.name}=${c.value}`).join('; ');
+      const cookie = j.cookies.filter(sends).map(c => `${c.name}=${c.value}`).join('; ');
       CDP.shell('send', { key: J.results[i].key, method: 'GET', url, headers: cookie ? { cookie } : {}, body: '' });
     });
     D.paint();
