@@ -757,10 +757,16 @@ ${parent && parent.nodeType === 1 && E.parentDisp && /flex|grid/.test(E.parentDi
   function editText(row, id) {
     const n = E.nodes.get(id);
     const txt = $('.txt', row);
+    const all = n.nodeValue;
+    const t = all.trim();
+    const at = all.indexOf(t);
+    const shown = /\n/.test(t) ? t.replace(/\r\n?/g, '\n') : t.replace(/\r/g, '');
     txt.textContent = '';
-    inlineEdit(inp => txt.append(inp), n.nodeValue.trim(), {
+    inlineEdit(inp => txt.append(inp), t, {
+      area: /\n/.test(t),
       commit: async v => {
-        await CDP.try('DOM.setNodeValue', { nodeId: id, value: v });
+        if (v === shown) return;
+        await CDP.try('DOM.setNodeValue', { nodeId: id, value: all.slice(0, at) + v + all.slice(at + t.length) });
         await mark();
       },
     });
