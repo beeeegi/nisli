@@ -2824,10 +2824,8 @@ pub fn loading(bid: i32, loading: bool, back: bool, forward: bool) {
         }
     }
     let page = page.map(|(b, _, _)| b);
-    if let Some(frame) = page.filter(|_| with(|s| s.private) == Some(false)).and_then(|b| b.main_frame()) {
-        if let Some(code) = crate::vault::watch_code() {
-            frame.execute_java_script(Some(&CefString::from(code.as_str())), None, 0);
-        }
+    if let Some(browser) = page.filter(|_| with(|s| s.private) == Some(false)) {
+        crate::vault::arm(&browser);
     }
     refresh();
 }
@@ -3141,10 +3139,6 @@ pub fn notify_sites() -> Vec<String> {
         .unwrap_or_default();
     list.sort();
     list
-}
-
-pub fn host_of(bid: i32) -> String {
-    tab_mut(bid, |t| if t.url.starts_with("http") { store::host(&t.url) } else { String::new() }).unwrap_or_default()
 }
 
 pub fn open_asleep(url: &str, title: &str) {
