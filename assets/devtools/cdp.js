@@ -10,7 +10,7 @@
 
   function out(msg) {
     const s = JSON.stringify(msg);
-    if (!ws) return console.log('nisli-cdp:' + s);
+    if (!ws) return console.log('nisli-cdp:' + (window.D && D.st.target ? D.st.target.id : -1) + ':' + s);
     if (ws.readyState === 1) ws.send(s);
     else queue.push(s);
   }
