@@ -51,7 +51,7 @@ f12 opens nisli's own devtools, not chrome's. all the usual stuff is there (elem
 - `forge` catches requests before they leave, lets you edit them or fake the reply
 - `x-ray` grades headers, cookies, csp and tls in one look
 - `secrets` scans scripts and responses for leaked keys
-- `sinks` flags `innerHTML`, `eval` and friends as they run
+- `sinks` flags `innerHTML`, `document.write` and friends as they run
 - `jars` saves logins and replays one request as every saved user
 - `proxy` sends just one tab through burp or tor
 
