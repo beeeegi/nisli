@@ -461,7 +461,7 @@ pub fn open_with(text: &str) {
 }
 
 pub fn open_address() {
-    if bar_open() {
+    if bar_open() && !finding() {
         return close();
     }
     let url = shell::address();
@@ -472,6 +472,9 @@ pub fn panel_open(kind: panel::Kind) {
     place();
     panel::open(kind);
     let held = HOLD.get();
+    if finding() {
+        shell::stop_find(false);
+    }
     paint::edit(|s| {
         s.sheet = kind == panel::Kind::Settings || (!matches!(kind, panel::Kind::Vault) && shell::settings_active());
         s.bar.set(false);
@@ -505,6 +508,9 @@ fn begin(text: &str, chosen: bool) {
     }
     crate::engine::ctx_drop();
     place();
+    if finding() {
+        shell::stop_find(false);
+    }
     paint::edit(|s| {
         s.sheet = false;
         s.menu.set(false);
@@ -522,7 +528,7 @@ fn begin(text: &str, chosen: bool) {
 
 pub fn close() {
     if finding() {
-        shell::stop_find();
+        shell::stop_find(true);
     }
     crate::engine::ctx_drop();
     panel::clear();
@@ -569,6 +575,9 @@ pub fn menu_at(at: [f32; 2], right: bool, width: f32, items: Vec<Item>) {
     place();
     let held = HOLD.get();
     let sheet = shell::settings_active();
+    if finding() {
+        shell::stop_find(false);
+    }
     paint::edit(|s| {
         s.sheet = sheet;
         s.bar.set(false);
