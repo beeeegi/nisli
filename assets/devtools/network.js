@@ -439,6 +439,7 @@
       N.throttle = th.value;
       const c = THROTTLE[N.throttle];
       await CDP.try('Network.emulateNetworkConditions', c ? { offline: false, ...c } : { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+      if (!c) CDP.shell('rechoke');
       D.testing('Throttling', !!c);
       D.toast(c ? `Simulating ${th.options[th.selectedIndex].text}` : 'Throttling off');
     });
