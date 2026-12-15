@@ -1136,7 +1136,9 @@ wrap_display_handler! {
             }
             let url = unsafe {
                 let mut value: sys::cef_string_t = std::mem::zeroed();
-                (sys::cef_string_list_value(raw, 0, &mut value) > 0).then(|| CefString::from(std::ptr::from_ref(&value)).to_string())
+                let got = (sys::cef_string_list_value(raw, 0, &mut value) > 0).then(|| CefString::from(std::ptr::from_ref(&value)).to_string());
+                sys::cef_string_utf16_clear(&mut value);
+                got
             };
             if let Some(url) = url {
                 shell::favicon(browser.identifier(), url);
