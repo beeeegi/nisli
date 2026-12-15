@@ -538,7 +538,7 @@ ${parent && parent.nodeType === 1 && E.parentDisp && /flex|grid/.test(E.parentDi
             const file = url ? (url.split('?')[0].split('/').pop() || url) + ':' + (e.lineNumber + 1) : '';
             const where = e.on === 'window' ? 'on window' : e.on === n.nodeId ? 'on this element' : `delegated from ${D.nodeLabel(e.on)}`;
             const fl = [e.useCapture ? 'capture' : '', e.passive ? 'passive' : '', e.once ? 'once' : ''].filter(Boolean).join(' · ');
-            return `<div class="el-ev"><header><b>${h(type)}</b><span class="on">${where}${fl ? ` · ${fl}` : ''}</span>${file ? `<button type="button" class="src" data-elfile="${h(e.scriptId)}:${e.lineNumber}" title="${h(url)}">${h(file)}</button>` : ''}<button type="button" class="dv-b" data-elrmev="${h(type)}" data-on="${e.on}" title="Remove this listener">${lu('trash')}</button></header><code>${h((e.handler && e.handler.description) || 'function').slice(0, 160)}</code></div>`;
+            return `<div class="el-ev"><header><b>${h(type)}</b><span class="on">${where}${fl ? ` · ${fl}` : ''}</span>${file ? `<button type="button" class="src" data-elfile="${h(e.scriptId)}:${e.lineNumber}" title="${h(url)}">${h(file)}</button>` : ''}<button type="button" class="dv-b" data-elrmev="${h(type)}" data-on="${e.on}" data-sid="${h(e.scriptId)}" data-ln="${e.lineNumber}" data-col="${e.columnNumber}" data-cap="${e.useCapture ? 1 : 0}" title="Remove this listener">${lu('trash')}</button></header><code>${h((e.handler && e.handler.description) || 'function').slice(0, 160)}</code></div>`;
           })
           .join(''),
       )
@@ -1220,7 +1220,7 @@ ${parent && parent.nodeType === 1 && E.parentDisp && /flex|grid/.test(E.parentDi
         const oid = r && (r.result || r.object) && (r.result || r.object).objectId;
         if (oid) {
           const l = await CDP.try('DOMDebugger.getEventListeners', { objectId: oid });
-          const x = l && l.listeners.find(y => y.type === type);
+          const x = l && l.listeners.find(y => y.type === type && y.scriptId === rm.dataset.sid && y.lineNumber === Number(rm.dataset.ln) && y.columnNumber === Number(rm.dataset.col) && y.useCapture === (rm.dataset.cap === '1'));
           if (x && x.handler && x.handler.objectId) await CDP.try('Runtime.callFunctionOn', { objectId: oid, functionDeclaration: 'function(t,f,c){this.removeEventListener(t,f,c)}', arguments: [{ value: type }, { objectId: x.handler.objectId }, { value: x.useCapture }] });
         }
         E.side_.ev = null;
