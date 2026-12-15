@@ -14,20 +14,22 @@
     const session = D.storageItems ? await D.storageItems('session') : [];
     return { cookies: ck, local, session };
   }
-  async function wipe() {
+  async function wipe(t) {
     const ck = D.cookies ? await D.cookies() : [];
-    for (const c of ck) await CDP.try('Network.deleteCookies', { name: c.name, domain: c.domain, path: c.path });
-    await CDP.try('Runtime.evaluate', { expression: 'try{localStorage.clear();sessionStorage.clear()}catch(e){}' });
+    for (const c of ck) if (st.target === t) await CDP.try('Network.deleteCookies', { name: c.name, domain: c.domain, path: c.path });
+    if (st.target === t) await CDP.try('Runtime.evaluate', { expression: 'try{localStorage.clear();sessionStorage.clear()}catch(e){}' });
   }
   async function useJar(name) {
+    const t = st.target;
     const j = jars().find(x => x.name === name);
-    await wipe();
-    if (j) {
+    await wipe(t);
+    if (j && st.target === t) {
       const params = j.cookies.map(c => ({ name: c.name, value: c.value, domain: c.domain, path: c.path, secure: c.secure, httpOnly: c.httpOnly, sameSite: c.sameSite, expires: c.session || c.expires <= 0 ? undefined : c.expires }));
       if (params.length) await CDP.try('Network.setCookies', { cookies: params });
       const js = `(()=>{try{${(j.local || []).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)},${JSON.stringify(v)});`).join('')}${(j.session || []).map(([k, v]) => `sessionStorage.setItem(${JSON.stringify(k)},${JSON.stringify(v)});`).join('')}}catch(e){}})()`;
-      await CDP.try('Runtime.evaluate', { expression: js });
+      if (st.target === t) await CDP.try('Runtime.evaluate', { expression: js });
     }
+    if (st.target !== t) return;
     store.set('jar-on:' + siteKey(), name);
     await CDP.try('Page.reload', {});
     D.toast(name ? `Now browsing as ${name}` : 'Signed out (guest)');

@@ -346,7 +346,8 @@ pub fn message(bid: i32, text: &str) -> bool {
         return false;
     };
     if let Some(raw) = text.strip_prefix("nisli-cdp:") {
-        let target = with(hwnd, |d| d.target).unwrap_or(-1);
+        let (to, raw) = raw.split_once(':').unwrap_or_default();
+        let target = with(hwnd, |d| d.target).filter(|t| to.parse::<i32>().ok() == Some(*t)).unwrap_or(-1);
         if let Some(host) = shell::browser_of(target).and_then(|b| b.host()) {
             host.send_dev_tools_message(Some(raw.as_bytes()));
         }
