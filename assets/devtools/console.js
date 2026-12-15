@@ -138,11 +138,11 @@
     parts.forEach(p => {
       if (!/^%[sdifoOc]$/.test(p)) return (out += style ? `<span style="${h(style)}">${h(p)}</span>` : h(p));
       const a = args[i++];
+      if (!a) return (out += h(p));
       if (p === '%c') {
         style = a ? String(a.value).replace(/(position|url|background-image|display)\s*:[^;]*;?/gi, '') : '';
         return;
       }
-      if (!a) return (out += h(p));
       if (p === '%s') out += a.type === 'string' ? h(a.value) : ro(a);
       else if (p === '%d' || p === '%i') out += `<span class="vn">${h(Math.trunc(Number(a.value)))}</span>`;
       else if (p === '%f') out += `<span class="vn">${h(Number(a.value))}</span>`;
