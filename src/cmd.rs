@@ -51,6 +51,7 @@ pub enum Cmd {
     Extensions,
     Keys,
     Shield,
+    Screenshot,
     DefaultBrowser,
     Rewind,
     RewindClear,
@@ -294,6 +295,7 @@ pub fn commands() -> Vec<(&'static str, String, &'static str, Cmd)> {
         ("Rewind: turn on or off", String::new(), "rewind recall remember memory search everything pages read full text", Cmd::Rewind),
         ("Rewind: forget everything", String::new(), "rewind recall clear delete forget wipe memory", Cmd::RewindClear),
         ("Make Nisli the default browser", String::new(), "default browser set links open windows apps", Cmd::DefaultBrowser),
+        ("Screenshot this page", String::new(), "screenshot screen capture picture image save png", Cmd::Screenshot),
         ("Turn ad blocking on or off", String::new(), "ad block adblock ads tracker shield privacy", Cmd::Shield),
         ("Ad blocking on or off for this site", String::new(), "ad block adblock this site allow whitelist shield", Cmd::ShieldSite),
         ("Sleep other tabs", k("sleep"), "sleep other tabs memory free", Cmd::SleepOthers),
@@ -526,6 +528,7 @@ pub fn run(cmd: Cmd) {
             let _ = std::process::Command::new("cmd.exe").args(["/C", "start", "", "ms-settings:defaultapps"]).creation_flags(0x0800_0000).spawn();
             overlay::toast("Pick Nisli in the list that opened");
         }
+        Cmd::Screenshot => shell::screenshot(),
         Cmd::Shield => {
             let on = block::toggle();
             shell::reload(None);

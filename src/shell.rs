@@ -2704,6 +2704,14 @@ pub fn loading(bid: i32, loading: bool, back: bool, forward: bool) {
     refresh();
 }
 
+pub fn screenshot() {
+    let page = with(|s| s.tabs.get(s.active).filter(|t| t.url.starts_with("http")).and_then(|t| t.browser.as_ref().and_then(|b| b.host()).map(|h| (h, t.url.clone())))).flatten();
+    match page {
+        Some((host, url)) => crate::shot::take(&host, &url),
+        None => overlay::toast("Open a web page first"),
+    }
+}
+
 pub fn saving(bid: i32, has_page: bool) {
     let Some(_scope) = scope_of(bid) else {
         return;

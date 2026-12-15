@@ -13,6 +13,7 @@ mod paint;
 mod panel;
 mod rewind;
 mod shell;
+mod shot;
 mod store;
 mod strip;
 mod tip;

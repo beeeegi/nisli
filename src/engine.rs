@@ -313,6 +313,27 @@ wrap_dev_tools_message_observer! {
     }
 }
 
+wrap_dev_tools_message_observer! {
+    struct Shot;
+
+    impl DevToolsMessageObserver {
+        fn on_dev_tools_method_result(
+            &self,
+            _browser: Option<&mut Browser>,
+            message_id: ::std::os::raw::c_int,
+            success: ::std::os::raw::c_int,
+            result: Option<&[u8]>,
+        ) {
+            let text = result.map(String::from_utf8_lossy).unwrap_or_default();
+            crate::shot::deliver(message_id, success != 0, &text);
+        }
+    }
+}
+
+pub fn shot_watch() -> DevToolsMessageObserver {
+    Shot::new()
+}
+
 pub fn rewind_watch(url: String, title: String) -> DevToolsMessageObserver {
     Rewind::new(url, title)
 }
@@ -427,6 +448,8 @@ fn route(arg: &str) {
     } else if let Some(index) = arg.strip_prefix("set:").and_then(|n| n.parse::<usize>().ok()) {
         panel::section(index);
         shell::open_settings();
+    } else if arg == "screenshot:" {
+        cmd::run(Cmd::Screenshot);
     } else if arg == "shieldsite:" {
         cmd::run(Cmd::ShieldSite);
     } else if arg == "fill:" {
