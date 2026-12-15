@@ -3,7 +3,6 @@ use crate::{overlay, shell, store};
 use cef::{Browser, ImplBrowser, ImplBrowserHost, Registration};
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
-use std::io::Write;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 use windows_sys::Win32::Foundation::LocalFree;
@@ -92,10 +91,9 @@ fn read() -> Option<Map<String, Value>> {
 
 fn write(vault: &Map<String, Value>) -> bool {
     let plain = Value::Object(vault.clone()).to_string();
-    let tmp = file().with_extension("bin.tmp");
     STATE.with(|s| s.borrow_mut().hosts = None);
     match crypt(plain.as_bytes(), None, true) {
-        Some(sealed) => std::fs::File::create(&tmp).and_then(|mut f| f.write_all(&sealed).and_then(|_| f.sync_all())).and_then(|_| std::fs::rename(&tmp, file())).is_ok(),
+        Some(sealed) => store::save(&file(), &sealed).is_ok(),
         None => false,
     }
 }
