@@ -36,6 +36,7 @@
     const top = p.stackTrace && p.stackTrace.callFrames[0];
     const item = { k: kindOf(p.type), type: p.type, args: p.args || [], at: where(top), stack: p.stackTrace };
     item.sig = p.type + '|' + JSON.stringify((p.args || []).map(a => a.value ?? a.description)) + '|' + (top ? top.url + top.lineNumber : '');
+    if ((p.args || []).some(a => a.objectId && a.subtype !== 'error')) item.sig = null;
     if (p.type === 'assert' && item.args.length === 0) item.args = [{ type: 'string', value: 'Assertion failed' }];
     push(item);
     if (p.type === 'startGroup' || p.type === 'startGroupCollapsed') C.depth++;
@@ -49,7 +50,7 @@
   CDP.on('Log.entryAdded', p => {
     const e = p.entry;
     if (e.source === 'console-api') return;
-    push({ k: kindOf(e.level), type: e.source, args: [{ type: 'string', value: e.text }], at: e.url ? { url: e.url, line: e.lineNumber } : null, sig: 'log|' + e.text, tag: e.source });
+    push({ k: kindOf(e.level), type: e.source, args: [{ type: 'string', value: e.text }], at: e.url ? { url: e.url, line: e.lineNumber } : null, sig: 'log|' + e.text + '|' + (e.url || ''), tag: e.source });
   });
   CDP.on('Page.frameNavigated', p => {
     if (p.frame.parentId) return;
