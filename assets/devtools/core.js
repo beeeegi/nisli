@@ -6,7 +6,7 @@
   const lu = n => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${(window.NISLI_ICONS || {})[n] || ''}</svg>`;
   const kb = n => (n == null ? '–' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
   const ms = n => (n == null ? '–' : n < 1000 ? `${Math.round(n)} ms` : `${(n / 1000).toFixed(2)} s`);
-  const sev = s => `<span class="sev ${s}">${s === 'h' ? 'High' : s === 'm' ? 'Med' : s === 'l' ? 'Low' : 'Info'}</span>`;
+  const sev = s => `<span class="sev ${h(s)}">${s === 'h' ? 'High' : s === 'm' ? 'Med' : s === 'l' ? 'Low' : 'Info'}</span>`;
   const hostOf = u => {
     try {
       return new URL(u).host;
