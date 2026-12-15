@@ -216,7 +216,12 @@
         ocol = 0;
       } else ocol++;
       if (q) {
-        cur += c;
+        if (c === '\n') {
+          done.push(cur);
+          cur = '';
+          line++;
+          lineStart = true;
+        } else cur += c;
         if (esc) esc = false;
         else if (c === '\\') esc = true;
         else if (c === q) q = null;
@@ -238,7 +243,17 @@
       if (c === '/' && src[i + 1] === '*') {
         const e = src.indexOf('*/', i + 2);
         const end = e < 0 ? src.length : e + 2;
-        cur += src.slice(i, end);
+        const ls = src.slice(i, end).split('\n');
+        cur += ls[0];
+        for (let k = 1; k < ls.length; k++) {
+          done.push(cur);
+          cur = ls[k];
+          map[++line] = [olin + k, 0];
+        }
+        if (ls.length > 1) {
+          olin += ls.length - 1;
+          ocol = ls[ls.length - 1].length;
+        } else ocol += ls[0].length - 1;
         i = end - 1;
         continue;
       }
@@ -257,6 +272,10 @@
         ind = Math.max(0, ind - 1);
         if (!blank()) nl();
         else cur = cur.replace(/[ \t]*$/, '  '.repeat(ind));
+        if (lineStart) {
+          map[line] = [olin, ocol - 1];
+          lineStart = false;
+        }
         cur += '}';
         if (src[i + 1] !== ';' && src[i + 1] !== ',' && src[i + 1] !== ')' && src[i + 1] !== '.') nl();
         continue;
@@ -269,13 +288,14 @@
       if ((c === ' ' || c === '\t') && blank()) continue;
       cur += c;
     }
-    return { text: done.concat(cur).join('\n').replace(/\n\s*\n/g, '\n'), map };
+    if (lineStart) map[line] = [olin, ocol];
+    return { text: done.concat(cur).join('\n'), map };
   }
 
   const fileState = new Map();
-  async function show(f, line, hot) {
+  async function show(f, line, hot, col) {
     S.file = f;
-    S.goto = line != null ? { line, hot } : null;
+    S.goto = line != null ? { line, col, hot } : null;
     S.fhits = [];
     if (st.view === 'sources') D.paint();
     await textOf(f);
@@ -286,7 +306,7 @@
     if (!s) return;
     const doc = S.docs.get(s.url);
     const f = doc ? { kind: 'doc', key: 'doc:' + doc.url, url: doc.url, frame: doc.frame } : { kind: 'js', key: 'js:' + s.sid, url: s.url, sid: s.sid };
-    show(f, loc.lineNumber, hot);
+    show(f, loc.lineNumber, hot, loc.columnNumber);
   }
   D.openScript = (sid, line) => {
     D.open('sources');
@@ -333,14 +353,15 @@
     fileState.set(key, out);
     return out;
   }
-  const origLine = (L, i) => (L.map && L.map[i] ? L.map[i][0] : i);
-  const prettyLine = (L, o) => {
+  const pos = (L, i) => (L.map && L.map[i]) || [i, 0];
+  const prettyLine = (L, o, c = 0) => {
     if (!L.map) return o;
     let best = 0;
-    for (let i = 0; i < L.map.length; i++) if (L.map[i] && L.map[i][0] <= o) best = i;
+    for (let i = 0; i < L.map.length; i++) if (L.map[i] && (L.map[i][0] < o || (L.map[i][0] === o && L.map[i][1] <= c))) best = i;
     return best;
   };
   const bpsOf = url => S.bps.get(url) || new Map();
+  const bpLine = (L, k) => prettyLine(L, ...k.split(':').map(Number));
 
   function renderLines(scroll) {
     const code = $('.code', scroll);
@@ -351,14 +372,13 @@
     const to = Math.min(L.ls.length, Math.ceil((top + scroll.clientHeight) / LH) + 30);
     if (code.dataset.range === `${from}-${to}-${S.paintSeq}`) return;
     code.dataset.range = `${from}-${to}-${S.paintSeq}`;
-    const bps = bpsOf(S.file.url);
+    const bps = new Set([...bpsOf(S.file.url).keys()].map(k => bpLine(L, k)));
     const here = hereLine(L);
     const marks = new Set(S.fhits);
     let html = '';
     for (let i = from; i < to; i++) {
       if (L.html[i] == null) L.html[i] = L.hi(L.ls[i], { ...L.states[i] }).html;
-      const o = origLine(L, i);
-      html += `<div class="ln${bps.has(o) ? ' bp' : ''}${here === i ? ' here' : ''}${marks.has(i) ? ' mark' : ''}" style="top:${i * LH}px" data-line="${i}"><span class="no" title="${bps.has(o) ? 'Remove breakpoint' : 'Set a breakpoint'}">${i + 1}</span><span class="tx">${L.html[i] || ' '}</span></div>`;
+      html += `<div class="ln${bps.has(i) ? ' bp' : ''}${here === i ? ' here' : ''}${marks.has(i) ? ' mark' : ''}" style="top:${i * LH}px" data-line="${i}"><span class="no" title="${bps.has(i) ? 'Remove breakpoint' : 'Set a breakpoint'}">${i + 1}</span><span class="tx">${L.html[i] || ' '}</span></div>`;
     }
     code.innerHTML = html;
   }
@@ -368,7 +388,7 @@
     if (!f) return -1;
     const s = S.scripts.get(f.location.scriptId);
     if (!s || s.url !== S.file.url) return -1;
-    return prettyLine(L, f.location.lineNumber);
+    return prettyLine(L, f.location.lineNumber, f.location.columnNumber);
   }
 
   function treeHTML(list) {
@@ -432,7 +452,7 @@
     if (scroll && lines()) {
       const L = lines();
       if (S.goto) {
-        const g = prettyLine(L, S.goto.line);
+        const g = S.goto.i ?? prettyLine(L, S.goto.line, S.goto.col);
         scroll.scrollTop = Math.max(0, g * LH - scroll.clientHeight / 2);
         S.goto = null;
       }
@@ -449,22 +469,22 @@
         const no = e.target.closest('.no');
         if (!no) return;
         const i = Number(no.closest('.ln').dataset.line);
-        toggleBp(origLine(L, i), L.map && L.map[i] ? L.map[i][1] : 0);
+        toggleBp(...pos(L, i));
       });
       scroll.addEventListener('contextmenu', e => {
         const ln = e.target.closest('.ln');
         if (!ln) return;
         e.preventDefault();
         const i = Number(ln.dataset.line);
-        const o = origLine(L, i);
-        const has = bpsOf(S.file.url).has(o);
+        const [o, c] = pos(L, i);
+        const has = [...bpsOf(S.file.url).keys()].some(k => bpLine(L, k) === i);
         D.menu(
           [
-            [has ? 'Remove breakpoint' : 'Add breakpoint', '', () => toggleBp(o, 0)],
-            ['Add conditional breakpoint…', '', () => askBp(o, false)],
-            ['Add logpoint…', '', () => askBp(o, true)],
+            [has ? 'Remove breakpoint' : 'Add breakpoint', '', () => toggleBp(o, c)],
+            ['Add conditional breakpoint…', '', () => askBp(o, c, false)],
+            ['Add logpoint…', '', () => askBp(o, c, true)],
             '-',
-            ['Continue to here', '', () => S.paused && CDP.try('Debugger.continueToLocation', { location: { scriptId: S.paused.callFrames[0].location.scriptId, lineNumber: o } }), !S.paused],
+            ['Continue to here', '', () => S.paused && CDP.try('Debugger.continueToLocation', { location: { scriptId: S.paused.callFrames[0].location.scriptId, lineNumber: o, columnNumber: c } }), !S.paused],
             ['Copy line', '', () => D.copy(L.ls[i], 'Line')],
           ],
           e.clientX,
@@ -538,7 +558,7 @@
         if (e.key === 'Enter' && S.fhits.length) {
           e.preventDefault();
           S.fhit = (S.fhit + (e.shiftKey ? -1 : 1) + S.fhits.length) % S.fhits.length;
-          S.goto = { line: origLine(lines(), S.fhits[S.fhit]) };
+          S.goto = { i: S.fhits[S.fhit] };
           D.paint();
         }
         if (e.key === 'Escape') {
@@ -556,22 +576,29 @@
     if (L && S.fq) {
       const q = S.fq.toLowerCase();
       L.ls.forEach((l, i) => l.toLowerCase().includes(q) && S.fhits.push(i));
-      if (S.fhits.length) S.goto = { line: origLine(L, S.fhits[0]) };
+      if (S.fhits.length) S.goto = { i: S.fhits[0] };
     }
     D.paint();
   }
 
   async function toggleBp(line, col, condition) {
+    const L = lines();
+    if (!L) return;
     const url = S.file.url;
     const map = S.bps.get(url) || new Map();
-    if (map.has(line) && condition == null) {
-      await CDP.try('Debugger.removeBreakpoint', { breakpointId: map.get(line) });
-      map.delete(line);
+    const at = prettyLine(L, line, col);
+    const k = [...map.keys()].find(x => bpLine(L, x) === at);
+    if (k && condition == null) {
+      await CDP.try('Debugger.removeBreakpoint', { breakpointId: map.get(k) });
+      map.delete(k);
     } else {
-      if (map.has(line)) await CDP.try('Debugger.removeBreakpoint', { breakpointId: map.get(line) });
+      if (k) {
+        await CDP.try('Debugger.removeBreakpoint', { breakpointId: map.get(k) });
+        map.delete(k);
+      }
       const r = await CDP.try('Debugger.setBreakpointByUrl', { url, lineNumber: line, columnNumber: col || undefined, condition: condition || undefined });
       if (!r) return D.toast('Could not set a breakpoint there');
-      map.set(line, r.breakpointId);
+      map.set(line + ':' + col, r.breakpointId);
     }
     S.bps.set(url, map);
     S.paintSeq++;
@@ -581,9 +608,9 @@
       renderLines(sc);
     }
   }
-  function askBp(line, log) {
+  function askBp(line, col, log) {
     const sc = $('[data-code-scroll]', D.dev);
-    const ln = sc && $(`.ln[data-line="${prettyLine(lines(), line)}"]`, sc);
+    const ln = sc && $(`.ln[data-line="${prettyLine(lines(), line, col)}"]`, sc);
     const inp = document.createElement('input');
     inp.className = 'el-edit';
     inp.placeholder = log ? 'Message to log, e.g. "x is", x' : 'Pause only when, e.g. id === 3';
@@ -594,7 +621,7 @@
     inp.addEventListener('keydown', e => {
       e.stopPropagation();
       if (e.key === 'Enter' && inp.value.trim()) {
-        toggleBp(line, 0, log ? `console.log(${inp.value}), false` : inp.value);
+        toggleBp(line, col, log ? `console.log(${inp.value}), false` : inp.value);
         inp.remove();
       }
       if (e.key === 'Escape') inp.remove();
