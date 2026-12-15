@@ -117,6 +117,7 @@ struct State {
     drag: Option<(Act, [f32; 4])>,
     bounds: [f32; 4],
     scroll: f32,
+    ext_scroll: f32,
     reach: f32,
     capture: Option<usize>,
     edit: Option<Edit>,
@@ -134,6 +135,7 @@ thread_local! {
             drag: None,
             bounds: [0.0; 4],
             scroll: 0.0,
+            ext_scroll: 0.0,
             reach: 0.0,
             capture: None,
             edit: None,
@@ -553,7 +555,7 @@ pub fn open(kind: Kind) {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         if kind == Kind::Exts {
-            s.scroll = 0.0;
+            s.ext_scroll = 0.0;
         }
         s.edit = edit;
         s.kind = Some(kind);
@@ -601,9 +603,9 @@ pub fn draw() {
     let Some((size, k)) = paint::edit(|s| (s.over_size, s.scale)) else {
         return;
     };
-    let Some((kind, section, hover, scroll, capture)) = STATE.with(|s| {
+    let Some((kind, section, hover, scroll, ext_scroll, capture)) = STATE.with(|s| {
         let s = s.borrow();
-        s.kind.map(|kind| (kind, s.section, s.hover, s.scroll, s.capture))
+        s.kind.map(|kind| (kind, s.section, s.hover, s.scroll, s.ext_scroll, s.capture))
     }) else {
         return;
     };
@@ -618,14 +620,18 @@ pub fn draw() {
         Kind::Settings => settings(&mut b, w, h, section, scroll, capture),
         Kind::Vault => (pad(&mut b, w, h), 0.0),
         Kind::Space(_) => (space_editor(&mut b, w, h), 0.0),
-        Kind::Exts => extensions(&mut b, w, h, scroll),
+        Kind::Exts => extensions(&mut b, w, h, ext_scroll),
     };
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.zones = b.zones;
         s.bounds = bounds;
         s.reach = reach;
-        s.scroll = s.scroll.clamp(0.0, reach);
+        match kind {
+            Kind::Settings => s.scroll = s.scroll.clamp(0.0, reach),
+            Kind::Exts => s.ext_scroll = s.ext_scroll.clamp(0.0, reach),
+            _ => {}
+        }
     });
     paint::edit(|s| {
         s.menu_scene = b.scene;
@@ -1730,8 +1736,14 @@ pub fn hover(x: f32, y: f32) {
 pub fn wheel(delta: f32) {
     let moved = STATE.with(|s| {
         let mut s = s.borrow_mut();
-        let next = (s.scroll - delta * 0.7).clamp(0.0, s.reach);
-        std::mem::replace(&mut s.scroll, next) != next
+        let reach = s.reach;
+        let scroll = match s.kind {
+            Some(Kind::Settings) => &mut s.scroll,
+            Some(Kind::Exts) => &mut s.ext_scroll,
+            _ => return false,
+        };
+        let next = (*scroll - delta * 0.7).clamp(0.0, reach);
+        std::mem::replace(scroll, next) != next
     });
     if moved {
         draw();
