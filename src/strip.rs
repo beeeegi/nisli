@@ -1092,7 +1092,7 @@ pub fn refresh() {
             }
             b.zone(Hit::Lock, rect, "Site settings");
         }
-        ico(&mut b.scene, if view.home { "search" } else { "lock" }, lead_x, c2, 14.0 * k, if hover == Hit::Lock { INK } else { HAZE }, 0, 0);
+        ico(&mut b.scene, if view.home { "search" } else if view.url.starts_with("https://") { "lock" } else { "globe" }, lead_x, c2, 14.0 * k, if hover == Hit::Lock { INK } else { HAZE }, 0, 0);
     }
     let star = (26.0 * k).round();
     let star_rect = [omni[0] + omni[2] - (3.0 * k).round() - star, c2 - star / 2.0, star, star];
