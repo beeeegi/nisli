@@ -20,7 +20,8 @@ if (Test-Path $zip) { Remove-Item -Force $zip }
 if ($LASTEXITCODE -ne 0) { throw 'zip failed' }
 $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
 $link = if ($Url) { $Url.TrimEnd('/') + "/nisli-$version.zip" } else { "nisli-$version.zip" }
-[ordered]@{ version = $version; url = $link; sha256 = $hash } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM (Join-Path $Out 'latest.json')
+$feed = [ordered]@{ version = $version; url = $link; sha256 = $hash } | ConvertTo-Json
+[IO.File]::WriteAllText((Join-Path (Resolve-Path $Out) 'latest.json'), $feed, (New-Object Text.UTF8Encoding $false))
 Remove-Item -Recurse -Force $stage
 "packed $zip"
 "sha256 $hash"
