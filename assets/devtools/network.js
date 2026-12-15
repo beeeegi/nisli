@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const { st, h, lu, $, $$, views: V, acts: A, kb, ms, store } = D;
-  const N = { list: [], by: new Map(), f: 'all', q: '', sel: null, tab: 'headers', preserve: store.get('preserve-net', false), nocache: false, throttle: 'none', blocked: [], dcl: null, load: null, t0: null, bodies: new Map(), posts: new Map(), recording: true };
+  const N = { list: [], by: new Map(), f: 'all', q: '', sel: null, tab: 'headers', preserve: store.get('preserve-net', false), nocache: false, throttle: 'none', blocked: [], dcl: null, load: null, t0: null, bodies: new Map(), posts: new Map(), early: new Map(), recording: true };
   D.N = N;
   const MAX = 3000;
   const KIND = { XHR: 'xhr', Fetch: 'xhr', Script: 'js', Stylesheet: 'css', Image: 'img', Media: 'media', Font: 'font', Document: 'doc', WebSocket: 'ws', EventSource: 'xhr', Manifest: 'other', Ping: 'other', Preflight: 'other', Other: 'other', TextTrack: 'other', SignedExchange: 'other', CSPViolationReport: 'other' };
@@ -59,13 +59,20 @@
       size: 0,
       fresh: true,
     });
+    const x = N.early.get(p.requestId);
+    if (x) {
+      const e = entry(p.requestId);
+      e.raw = hdrs(x.headers);
+      e.cookies = (x.associatedCookies || []).filter(c => !c.blockedReasons || !c.blockedReasons.length).map(c => c.cookie);
+      N.early.delete(p.requestId);
+    }
   });
   CDP.on('Network.requestWillBeSentExtraInfo', p => {
     const e = entry(p.requestId);
     if (e) {
       e.raw = hdrs(p.headers);
       e.cookies = (p.associatedCookies || []).filter(c => !c.blockedReasons || !c.blockedReasons.length).map(c => c.cookie);
-    } else N.early = { ...(N.early || {}), [p.requestId]: p };
+    } else if (N.recording) N.early.set(p.requestId, p);
   });
   CDP.on('Network.responseReceived', p => {
     const e = entry(p.requestId);
@@ -75,10 +82,6 @@
     if (p.type) {
       e.type = p.type;
       e.kind = KIND[p.type] || e.kind;
-    }
-    if (N.early && N.early[p.requestId]) {
-      e.raw = hdrs(N.early[p.requestId].headers);
-      delete N.early[p.requestId];
     }
     D.soon(['network', 'xray']);
   });
@@ -106,6 +109,7 @@
     D.soon(['network', 'endpoints', 'xray']);
   });
   CDP.on('Network.loadingFailed', p => {
+    N.early.delete(p.requestId);
     const e = entry(p.requestId);
     if (!e) return;
     e.done = true;
@@ -138,6 +142,7 @@
       N.list = keep;
       N.by = new Map(keep.map(e => [e.id, e]));
       N.bodies.clear();
+      N.early.clear();
       N.sel = null;
       N.t0 = keep.length ? keep[0].t0 : null;
     }
@@ -158,6 +163,7 @@
     N.by.clear();
     N.sel = null;
     N.bodies.clear();
+    N.early.clear();
     N.t0 = null;
     N.dcl = N.load = null;
     N.blocked = [];
@@ -455,6 +461,7 @@
     N.by.clear();
     N.sel = null;
     N.bodies.clear();
+    N.early.clear();
     N.t0 = null;
     D.paint();
   };
