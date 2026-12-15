@@ -32,24 +32,15 @@ pub fn start(root: String) {
     std::thread::spawn(move || load(&root));
 }
 
-fn fetch(url: &str) -> Option<String> {
-    ureq::get(url).call().ok()?.body_mut().read_to_string().ok()
+fn fetch(agent: &ureq::Agent, url: &str) -> Option<String> {
+    agent.get(url).call().ok()?.body_mut().read_to_string().ok()
 }
 
-fn load(root: &str) {
-    let dir = Path::new(root).join("filters");
-    let _ = fs::create_dir_all(&dir);
+fn build(dir: &Path) -> bool {
     let mut set = FilterSet::new(false);
     let mut any = false;
-    for (name, url) in LISTS {
-        let path = dir.join(name);
-        let fresh = fs::metadata(&path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age < WEEK);
-        if !fresh {
-            if let Some(text) = fetch(url).filter(|t| t.len() > 20_000) {
-                let _ = crate::store::save(&path, text.as_bytes());
-            }
-        }
-        if let Ok(text) = fs::read_to_string(&path) {
+    for (name, _) in LISTS {
+        if let Ok(text) = fs::read_to_string(dir.join(name)) {
             set.add_filter_list(text, ParseOptions { rule_types: RuleTypes::NetworkOnly, ..Default::default() });
             any = true;
         }
@@ -59,6 +50,34 @@ fn load(root: &str) {
         if let Ok(mut slot) = ENGINE.write() {
             *slot = Some(engine);
         }
+    }
+    any
+}
+
+fn load(root: &str) {
+    let dir = Path::new(root).join("filters");
+    let _ = fs::create_dir_all(&dir);
+    let mut ready = build(&dir);
+    let agent = ureq::Agent::new_with_config(ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(120))).build());
+    loop {
+        let mut got = false;
+        for (name, url) in LISTS {
+            let path = dir.join(name);
+            let fresh = fs::metadata(&path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age < WEEK);
+            if fresh {
+                continue;
+            }
+            if let Some(text) = fetch(&agent, url).filter(|t| t.len() > 20_000) {
+                got |= crate::store::save(&path, text.as_bytes()).is_ok();
+            }
+        }
+        if got {
+            ready = build(&dir);
+        }
+        if ready {
+            return;
+        }
+        std::thread::sleep(Duration::from_secs(300));
     }
 }
 
