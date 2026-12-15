@@ -8,7 +8,6 @@ use std::collections::HashMap;
 use std::num::NonZeroIsize;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
-use wgpu::util::DeviceExt;
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::System::Threading::GetCurrentProcessId;
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId, PostMessageW, WM_APP};
@@ -474,6 +473,7 @@ pub fn bar_box(anchor: [f32; 3], scale: f32, rows: usize) -> BarBox {
 static SHARED: Mutex<Option<Shared>> = Mutex::new(None);
 static WAKE: Condvar = Condvar::new();
 static FREED: Condvar = Condvar::new();
+static LOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn edit<R>(f: impl FnOnce(&mut Pane) -> R) -> Option<R> {
     let id = crate::shell::window() as isize;
@@ -501,7 +501,17 @@ pub fn prewarm() {
             .map(|(name, body)| (crate::lucide::key(name), Arc::new(Icon { w: 0, h: 0, rgba: crate::lucide::svg(body).into_bytes(), vector: true, mask: false })))
             .collect();
         *guard = Some(Shared { panes: HashMap::new(), icons, gone: Vec::new() });
-        std::thread::spawn(run);
+        std::thread::spawn(|| {
+            run();
+            while LOST.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                let mut wait = 500;
+                std::thread::sleep(Duration::from_millis(wait));
+                while !run() {
+                    wait = (wait * 2).min(4000);
+                    std::thread::sleep(Duration::from_millis(wait));
+                }
+            }
+        });
     }
 }
 
@@ -749,40 +759,31 @@ impl Gpu {
         }
         let time = self.start.elapsed().as_secs_f32();
         self.queue.write_buffer(&target.view, 0, bytemuck::cast_slice(&[size.0 as f32, size.1 as f32, 1.0, time]));
+        let upload = |list: &[[f32; 16]]| {
+            (!list.is_empty()).then(|| {
+                let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: None,
+                    size: std::mem::size_of_val(list) as u64,
+                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                self.queue.write_buffer(&buffer, 0, bytemuck::cast_slice(list));
+                buffer
+            })
+        };
         let instances: Vec<[f32; 16]> = scene.quads.iter().map(pack).collect();
         let dims: Vec<[f32; 16]> = shade.iter().map(pack).collect();
-        let dim_buffer = (!dims.is_empty()).then(|| {
-            self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: None,
-                contents: bytemuck::cast_slice(&dims),
-                usage: wgpu::BufferUsages::VERTEX,
-            })
-        });
+        let dim_buffer = upload(&dims);
         let cuts: Vec<[f32; 16]> = holes.iter().map(pack).collect();
-        let cut_buffer = (!cuts.is_empty()).then(|| {
-            self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: None,
-                contents: bytemuck::cast_slice(&cuts),
-                usage: wgpu::BufferUsages::VERTEX,
-            })
-        });
+        let cut_buffer = upload(&cuts);
         let ends: Vec<[f32; 16]> = trims.iter().map(pack).collect();
-        let end_buffer = (!ends.is_empty()).then(|| {
-            self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: None,
-                contents: bytemuck::cast_slice(&ends),
-                usage: wgpu::BufferUsages::VERTEX,
-            })
-        });
-        let buffer = (!instances.is_empty()).then(|| {
-            self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: None,
-                contents: bytemuck::cast_slice(&instances),
-                usage: wgpu::BufferUsages::VERTEX,
-            })
-        });
+        let end_buffer = upload(&ends);
+        let buffer = upload(&instances);
 
         target.viewport.update(&self.queue, Resolution { width: size.0, height: size.1 });
+        if LOST.load(std::sync::atomic::Ordering::Relaxed) {
+            return false;
+        }
         let prepared = if keep {
             true
         } else {
@@ -1220,7 +1221,7 @@ fn settle(scene: &Scene, live: &mut HashMap<u32, [f32; 2]>, dt: f32, snap: bool)
     (out, true)
 }
 
-fn run() {
+fn run() -> bool {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
     desc.backends = wgpu::Backends::DX12;
     desc.flags = wgpu::InstanceFlags::empty();
@@ -1231,7 +1232,8 @@ fn run() {
         CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP, windows_sys::w!("STATIC"), windows_sys::w!(""), WS_POPUP, 0, 0, 8, 8, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null())
     };
     let Some(over_surface) = surface(&instance, probe as isize) else {
-        return;
+        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow(probe) };
+        return false;
     };
     let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: wgpu::PowerPreference::HighPerformance,
@@ -1239,15 +1241,19 @@ fn run() {
         compatible_surface: Some(&over_surface),
         apply_limit_buckets: false,
     })) else {
-        return;
+        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow(probe) };
+        return false;
     };
     let Ok((device, queue)) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         required_limits: wgpu::Limits::default().using_resolution(adapter.limits()),
         memory_hints: wgpu::MemoryHints::MemoryUsage,
         ..Default::default()
     })) else {
-        return;
+        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow(probe) };
+        return false;
     };
+    device.on_uncaptured_error(Arc::new(|e: wgpu::Error| eprintln!("wgpu: {e}")));
+    device.set_device_lost_callback(|_, _| LOST.store(true, std::sync::atomic::Ordering::Relaxed));
 
     let caps = over_surface.get_capabilities(&adapter);
     let format = caps.formats.iter().copied().find(|f| !f.is_srgb()).unwrap_or(caps.formats[0]);
@@ -1480,6 +1486,9 @@ fn run() {
     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow(probe) };
 
     loop {
+        if LOST.load(std::sync::atomic::Ordering::Relaxed) {
+            return true;
+        }
         let (jobs, fresh, gone, still) = {
             let mut guard = SHARED.lock().unwrap();
             loop {
