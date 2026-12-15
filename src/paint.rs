@@ -1787,7 +1787,7 @@ fn run() {
                     String::new()
                 };
                 let tail = if tally.is_empty() { 0.0 } else { (tally.chars().count() as f32 * 7.2 + 22.0) * k };
-                let room = goal.w - 60.0 * k - tail;
+                let room = (goal.w - 60.0 * k - tail).max(0.0);
                 if !tally.is_empty() {
                     let hue = warm();
                     let mut ink = if over.found.1 > 0 { DIM } else { [(hue[0] * 255.0) as u8, (hue[1] * 255.0) as u8, (hue[2] * 255.0) as u8, 255] };
