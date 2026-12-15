@@ -77,6 +77,8 @@ split view puts two pages side by side, and workspaces keep work and everything 
 - chrome web store extensions
 - 7 themes, all of them dark
 
+not yet: sites that need h.264 video (netflix-style streaming), mac and linux. the h.264 part needs a self-built chromium, that's what i'm working on now.
+
 ## build
 
 windows only for now. you need rust, ninja and the cef 156 binaries.
@@ -88,6 +90,18 @@ target\release\nisli.exe
 ```
 
 `tools\pack.ps1` makes a zip for releases.
+
+## installer
+
+one exe, no admin. it unpacks nisli into your user folder, adds start menu and desktop shortcuts, bundles the visual c++ runtime so a fresh windows needs nothing else, and shows up in settings > apps so it uninstalls cleanly.
+
+```
+tools\pack.ps1
+tools\installer.ps1
+dist\nisli-setup-0.1.0.exe
+```
+
+`/S` installs silently. your history, bookmarks and logins stay put on uninstall unless you tick delete data.
 
 ## contributing
 
