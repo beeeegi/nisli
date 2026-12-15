@@ -322,7 +322,7 @@
   };
 
   const TAP = { frames: [], ch: 'all', sel: null, seq: 0, hook: null };
-  const TAP_HOOK = `(()=>{if(window.__nisliTapOn)return;window.__nisliTapOn=1;addEventListener('message',e=>{try{var d=e.data;var s=typeof d==='string'?d:JSON.stringify(d);if(typeof __nisliTap==='function')__nisliTap(JSON.stringify({d:s&&s.length>20000?s.slice(0,20000):s,o:e.origin,src:e.source===window?'self':e.source===window.parent?'parent':'frame'}))}catch(x){}},true)})()`;
+  const TAP_HOOK = `(()=>{if(window.__nisliTapOn)return;window.__nisliTapOn=1;addEventListener('message',e=>{try{var d=e.data;var s=typeof d==='string'?d:JSON.stringify(d);if(typeof __nisliTap==='function')__nisliTap(JSON.stringify({d:s&&s.length>20000?s.slice(0,20000):s,k:typeof d==='string'?'s':'o',o:e.origin,src:e.source===window?'self':e.source===window.parent?'parent':'frame'}))}catch(x){}},true)})()`;
   const SINK_HOOK = `(()=>{if(window.__nisliSinkOn!==undefined)return;window.__nisliSinkOn=true;var rep=function(sink,v){try{if(!window.__nisliSinkOn||typeof __nisliSink!=='function')return;v=String(v);if(!v)return;var st=(new Error().stack||'').split('\\n').slice(3,6).map(function(l){return l.trim()}).join(' | ');__nisliSink(JSON.stringify({sink:sink,v:v.length>600?v.slice(0,600):v,st:st}))}catch(e){}};var wrapSet=function(proto,prop,name){var d=Object.getOwnPropertyDescriptor(proto,prop);if(!d||!d.set)return;Object.defineProperty(proto,prop,{configurable:true,enumerable:d.enumerable,get:d.get,set:function(v){rep(name,v);return d.set.call(this,v)}})};wrapSet(Element.prototype,'innerHTML','element.innerHTML');wrapSet(Element.prototype,'outerHTML','element.outerHTML');wrapSet(HTMLIFrameElement.prototype,'srcdoc','iframe.srcdoc');var iah=Element.prototype.insertAdjacentHTML;Element.prototype.insertAdjacentHTML=function(p,v){rep('insertAdjacentHTML',v);return iah.apply(this,arguments)};var dw=Document.prototype.write;Document.prototype.write=function(){rep('document.write',[].join.call(arguments,''));return dw.apply(this,arguments)};var dwl=Document.prototype.writeln;Document.prototype.writeln=function(){rep('document.writeln',[].join.call(arguments,''));return dwl.apply(this,arguments)};var F=window.Function;var NF=function(){rep('new Function',[].slice.call(arguments).join(', '));return F.apply(this,arguments)};NF.prototype=F.prototype;window.Function=NF;['setTimeout','setInterval'].forEach(function(n){var o=window[n];window[n]=function(f){if(typeof f==='string')rep(n+'(string)',f);return o.apply(this,arguments)}});var cf=Range.prototype.createContextualFragment;Range.prototype.createContextualFragment=function(v){rep('createContextualFragment',v);return cf.apply(this,arguments)};var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){var l=String(n).toLowerCase();if(/^on/.test(l)||((l==='href'||l==='src'||l==='action'||l==='formaction')&&/^\\s*javascript:/i.test(v)))rep('setAttribute('+l+')',v);return sa.apply(this,arguments)}})()`;
   const SK = { list: [], on: true, canary: '', seq: 0, hook: null };
   D.resets.push(() => {
@@ -356,7 +356,7 @@
         page = new URL(st.target.url).origin;
       } catch {}
       const flag = x.o && x.o !== page && x.o !== 'null' ? `from another origin (${x.o})` : '';
-      TAP.frames.push({ id: ++TAP.seq, dir: 'in', ch: 'pm', at: Date.now(), data: x.d == null ? '' : x.d, from: x.o, src: x.src, flag });
+      TAP.frames.push({ id: ++TAP.seq, dir: 'in', ch: 'pm', at: Date.now(), data: x.d == null ? '' : x.d, kind: x.k, from: x.o, src: x.src, flag });
       if (TAP.frames.length > 800) TAP.frames.shift();
       D.soon('tap');
     }
@@ -426,7 +426,7 @@
     let arg = JSON.stringify(f.data);
     try {
       JSON.parse(f.data);
-      arg = f.data;
+      if (f.kind === 'o') arg = f.data;
     } catch {}
     await CDP.try('Runtime.evaluate', { expression: `window.postMessage(${arg}, '*')` });
     D.toast('Posted to the page again');
