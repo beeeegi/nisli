@@ -403,9 +403,12 @@ fn hint(name: &str, id: &str) -> String {
 }
 
 fn split_url(url: &str, host: &str) -> (String, String) {
+    if host.is_empty() {
+        return (url.to_string(), String::new());
+    }
     let rest = url.split("://").nth(1).unwrap_or(url).trim_start_matches("www.");
     let path = rest.trim_end_matches('/').strip_prefix(host).unwrap_or("");
-    (if host.is_empty() { url.to_string() } else { host.to_string() }, path.to_string())
+    (host.to_string(), path.to_string())
 }
 
 fn meter(scene: &mut Scene, view: &View, x: f32, cy: f32, k: f32) -> f32 {
