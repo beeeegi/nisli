@@ -290,17 +290,14 @@ pub fn mask() {
         return;
     }
     unsafe {
-        if let Some(r) = find_rect() {
-            let region = CreateRectRgn(r[0], r[1], r[0] + r[2], r[1] + r[3]);
-            SetWindowRgn(hwnd, region, 1);
-            return;
-        }
+        let find = find_rect();
         let tabbed = panel::settings_open() && paint::edit(|s| !s.bar.open && !s.shore.open && !s.veil.open && s.bar.value() < 0.001 && s.veil.value() < 0.001).unwrap_or(false);
-        if busy() && !tabbed {
+        if busy() && !tabbed && find.is_none() {
             SetWindowRgn(hwnd, std::ptr::null_mut(), 1);
             return;
         }
-        let region = CreateRectRgn(0, 0, 0, 0);
+        let r = find.unwrap_or([0; 4]);
+        let region = CreateRectRgn(r[0], r[1], r[0] + r[2], r[1] + r[3]);
         if tabbed {
             let s = shell::stage();
             let part = CreateRectRgn(s[0] as i32, s[1] as i32, (s[0] + s[2]) as i32, (s[1] + s[3]) as i32);
@@ -317,7 +314,7 @@ pub fn mask() {
         }
         let (toast, rest) =
             paint::edit(|s| ((s.toast.open || s.toast.value() > 0.001).then_some(s.toast_rect), s.rest_rect)).unwrap_or((None, [0; 4]));
-        for r in toast.into_iter().chain(std::iter::once(rest)) {
+        for r in toast.into_iter().chain(find.is_none().then_some(rest)) {
             if r[2] > 0 && r[3] > 0 {
                 let part = CreateRectRgn(r[0], r[1], r[0] + r[2], r[1] + r[3]);
                 CombineRgn(region, region, part, RGN_OR);
@@ -404,6 +401,26 @@ fn offering(hwnd: HWND) -> bool {
 fn offered(x: i32, y: i32) -> bool {
     let hwnd = window();
     OFFER.with(|o| o.borrow().as_ref().is_some_and(|(at, r, _)| *at == hwnd && x as f32 >= r[0] && (x as f32) < r[0] + r[2] && y as f32 >= r[1] && (y as f32) < r[1] + r[3]))
+}
+
+fn over_offer() -> bool {
+    let mut at = POINT { x: 0, y: 0 };
+    unsafe {
+        GetCursorPos(&mut at);
+        ScreenToClient(window(), &mut at);
+    }
+    offered(at.x, at.y)
+}
+
+fn run_offer() {
+    let cmd = OFFER.with(|o| o.borrow_mut().take()).map(|(_, _, cmd)| cmd);
+    paint::edit(|s| {
+        s.toast.set(false);
+        s.menu_dirty = true;
+    });
+    if let Some(cmd) = cmd {
+        cmd::run(cmd);
+    }
 }
 
 pub fn veil(text: &str, icon: &str) {
@@ -966,24 +983,17 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             });
             0
         }
-        WM_NCHITTEST if !bar && !menu && !shore => {
+        WM_NCHITTEST if (!bar || finding()) && !menu && !shore => {
             let mut at = POINT { x: (lparam & 0xFFFF) as i16 as i32, y: ((lparam >> 16) & 0xFFFF) as i16 as i32 };
             unsafe { ScreenToClient(hwnd, &mut at) };
-            let r = paint::edit(|s| s.rest_rect).unwrap_or([0; 4]);
+            let r = if bar { find_rect() } else { paint::edit(|s| s.rest_rect) }.unwrap_or([0; 4]);
             if offered(at.x, at.y) || (r[2] > 0 && at.x >= r[0] && at.x < r[0] + r[2] && at.y >= r[1] && at.y < r[1] + r[3]) { HTCLIENT as LRESULT } else { HTTRANSPARENT as LRESULT }
         }
-        WM_MOUSEACTIVATE if !bar && !menu => MA_NOACTIVATE as LRESULT,
+        WM_MOUSEACTIVATE if (!bar || (finding() && over_offer())) && !menu => MA_NOACTIVATE as LRESULT,
         WM_LBUTTONDOWN if !bar && !menu && !shore => {
             let (x, y) = point(lparam);
             if offered(x as i32, y as i32) {
-                let cmd = OFFER.with(|o| o.borrow_mut().take()).map(|(_, _, cmd)| cmd);
-                paint::edit(|s| {
-                    s.toast.set(false);
-                    s.menu_dirty = true;
-                });
-                if let Some(cmd) = cmd {
-                    cmd::run(cmd);
-                }
+                run_offer();
             } else {
                 open_address();
             }
@@ -1078,6 +1088,10 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         WM_LBUTTONDOWN if bar => {
             let (x, y) = point(lparam);
+            if finding() && offered(x as i32, y as i32) {
+                run_offer();
+                return 0;
+            }
             settle(bar::click(x, y));
             if bar::dragging() {
                 unsafe { SetCapture(hwnd) };
