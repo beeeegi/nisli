@@ -585,10 +585,7 @@ wrap_download_image_callback! {
             if !shell::private_bid(self.bid) {
                 store::save_icon(self.alias, w, h, &rgba);
             }
-            if self.alias != self.key {
-                paint::icon(self.alias, w, h, rgba.clone());
-            }
-            paint::icon(self.key, w, h, rgba);
+            paint::icons(&[self.alias, self.key], w, h, rgba);
             if self.bid >= 0 {
                 shell::iconed(self.bid, self.key);
             } else {

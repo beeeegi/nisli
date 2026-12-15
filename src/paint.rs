@@ -257,12 +257,19 @@ pub fn tone(c: [f32; 3], a: f32) -> [f32; 4] {
 }
 
 pub fn icon(key: u64, w: u32, h: u32, rgba: Vec<u8>) {
+    icons(&[key], w, h, rgba);
+}
+
+pub fn icons(keys: &[u64], w: u32, h: u32, rgba: Vec<u8>) {
     if w == 0 || h == 0 || rgba.len() < (w * h * 4) as usize {
         return;
     }
     if let Ok(mut guard) = SHARED.lock() {
         if let Some(s) = guard.as_mut() {
-            s.icons.insert(key, Arc::new(Icon { w, h, rgba, vector: false, mask: false }));
+            let icon = Arc::new(Icon { w, h, rgba, vector: false, mask: false });
+            for key in keys {
+                s.icons.insert(*key, icon.clone());
+            }
             for pane in s.panes.values_mut() {
                 pane.strip_dirty = true;
             }
