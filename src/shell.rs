@@ -234,9 +234,9 @@ pub fn find(text: &str, forward: bool, next: bool) {
     }
 }
 
-pub fn stop_find() {
+pub fn stop_find(clear: bool) {
     if let Some(host) = current().and_then(|b| b.host()) {
-        host.stop_finding(1);
+        host.stop_finding(clear as i32);
     }
 }
 
