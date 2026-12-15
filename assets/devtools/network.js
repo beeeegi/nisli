@@ -346,7 +346,7 @@
     for (const k in src) if (!k.startsWith(':')) out[k] = src[k];
     return out;
   };
-  D.toCurl = e => `curl ${sq(e.url)}${e.m !== 'GET' ? ` \\\n  -X ${e.m}` : ''}${Object.entries(headersFor(e)).map(([k, v]) => ` \\\n  -H ${sq(k + ': ' + v)}`).join('')}${e.post ? ` \\\n  --data-raw ${sq(e.post)}` : ''}`;
+  D.toCurl = e => `curl ${sq(e.url)}${e.m !== 'GET' ? ` \\\n  -X ${sq(e.m)}` : ''}${Object.entries(headersFor(e)).map(([k, v]) => ` \\\n  -H ${sq(k + ': ' + v)}`).join('')}${e.post ? ` \\\n  --data-raw ${sq(e.post)}` : ''}`;
   D.toFetch = e => `fetch(${JSON.stringify(e.url)}, {\n  method: ${JSON.stringify(e.m)},\n  headers: ${JSON.stringify(headersFor(e), null, 2).replace(/\n/g, '\n  ')},${e.post ? `\n  body: ${JSON.stringify(e.post)},` : ''}\n  credentials: "include"\n});`;
   D.toPy = e => `import requests\n\nr = requests.${e.m.toLowerCase()}(\n    ${JSON.stringify(e.url)},\n    headers=${JSON.stringify(headersFor(e), null, 4).replace(/\n/g, '\n    ')},${e.post ? `\n    data=${JSON.stringify(e.post)},` : ''}\n)\nprint(r.status_code, r.text[:500])`;
   function copyMenu(e, x, y) {
