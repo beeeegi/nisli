@@ -73,6 +73,7 @@
     F.catching = false;
     F.queue = [];
     F.pick = null;
+    F.fake = null;
   });
   D.onTarget.push(() => {
     if (rulesOn()) sync();
@@ -82,6 +83,7 @@
     F.pick = null;
     F.ed = { m: r.m, url: r.url, headers: r.headers || {}, body: r.body || '' };
     F.res = null;
+    F.fake = null;
   };
   function pickQ(id) {
     const q = F.queue.find(x => x.id === id);
@@ -89,6 +91,7 @@
     F.pick = id;
     F.ed = { m: q.m, url: q.url, headers: { ...q.headers }, body: q.body };
     F.res = null;
+    F.fake = null;
   }
   const headText = o => Object.entries(o || {}).map(([k, v]) => `${k}: ${v}`).join('\n');
   const parseHead = s => {
@@ -243,6 +246,7 @@
     F.pick = null;
     F.ed = { m: 'GET', url: st.target ? st.target.url : 'https://', headers: {}, body: '' };
     F.res = null;
+    F.fake = null;
     D.paint();
   };
   A.addrule = () => {
@@ -263,7 +267,7 @@
     read(view());
     const q = F.pick;
     if (!q) return;
-    if (F.fake != null) return A.fgfulfill();
+    if (F.fake != null && F.fake.trim()) return A.fgfulfill();
     const it = F.queue.find(x => x.id === q);
     const e = await CDP.send('Fetch.continueRequest', { requestId: q, url: F.ed.url, method: F.ed.m, headers: toList(F.ed.headers), postData: F.ed.body !== shown(it.orig) ? b64(F.ed.body) : undefined }).then(() => null, x => x);
     if (e && !/InterceptionId/.test(e.message)) return D.toast(e.message);
