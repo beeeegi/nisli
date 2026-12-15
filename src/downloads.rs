@@ -141,6 +141,9 @@ pub fn update(item: &DownloadItem, callback: Option<&DownloadItemCallback>, priv
     let suggested = CefString::from(&item.suggested_file_name()).to_string();
     let name = Path::new(&path).file_name().map(|n| n.to_string_lossy().to_string()).filter(|n| !n.is_empty()).unwrap_or(suggested);
     let url = CefString::from(&item.original_url()).to_string();
+    if url.starts_with("https://clients2.google.com/service/update2/crx") {
+        return;
+    }
     let state = if item.is_complete() != 0 {
         DONE
     } else if item.is_canceled() != 0 || item.is_interrupted() != 0 {
