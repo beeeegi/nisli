@@ -1349,12 +1349,15 @@ fn tooltip(hwnd: HWND) {
     });
     if let Some((text, rect, k, hit)) = found {
         let mut at = match (hit, side()) {
-            (Hit::Rail(_), Side::Right) => POINT { x: (rect[0] - 12.0 * k - est(&text, 12.5 * k) - 22.0 * k) as i32, y: (rect[1] + 4.0 * k) as i32 },
+            (Hit::Rail(_), Side::Right) => POINT { x: (rect[0] - 12.0 * k) as i32, y: (rect[1] + 4.0 * k) as i32 },
             (Hit::Rail(_), Side::Left) => POINT { x: (rect[0] + rect[2] + 10.0 * k) as i32, y: (rect[1] + 4.0 * k) as i32 },
             _ => POINT { x: rect[0] as i32, y: (rect[1] + rect[3] + 8.0 * k) as i32 },
         };
         unsafe { ClientToScreen(hwnd, &mut at) };
-        tip::show(&text, at.x, at.y);
+        match (hit, side()) {
+            (Hit::Rail(_), Side::Right) => tip::show_left(&text, at.x, at.y),
+            _ => tip::show(&text, at.x, at.y),
+        }
     }
 }
 
