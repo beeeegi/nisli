@@ -108,6 +108,15 @@ fn wait(vault: &Map<String, Value>) -> u64 {
     vault.get("locked_until").and_then(Value::as_u64).unwrap_or(0).saturating_sub(now())
 }
 
+pub fn key_of(url: &str) -> String {
+    let host = store::host(url);
+    if url.starts_with("http://") && !host.is_empty() { format!("http://{host}") } else { host }
+}
+
+fn here() -> String {
+    shell::active_target().filter(|t| t.1.starts_with("http")).map(|t| key_of(&t.1)).unwrap_or_default()
+}
+
 pub fn hosts() -> Vec<String> {
     if let Some(list) = STATE.with(|s| s.borrow().hosts.clone()) {
         return list;
@@ -216,7 +225,7 @@ pub fn answered(browser: &Browser, id: i32, ok: bool, result: &[u8]) {
             if pass.is_empty() {
                 overlay::toast("Type the password into the page first, then save it");
             } else {
-                begin(Job::Save { host: store::host(found.get("h").and_then(Value::as_str).unwrap_or("")), user, pass });
+                begin(Job::Save { host: key_of(found.get("h").and_then(Value::as_str).unwrap_or("")), user, pass });
             }
         }
         _ => {}
@@ -239,7 +248,7 @@ pub fn noticed(text: &str, bid: i32) -> bool {
     let found: Value = serde_json::from_str(body).unwrap_or(Value::Null);
     let pass = found.get("p").and_then(Value::as_str).unwrap_or("").to_string();
     let user = found.get("u").and_then(Value::as_str).unwrap_or("").to_string();
-    let host = store::host(found.get("h").and_then(Value::as_str).unwrap_or(""));
+    let host = key_of(found.get("h").and_then(Value::as_str).unwrap_or(""));
     if pass.is_empty() || host.is_empty() || !offers() || hosts().contains(&host) {
         return true;
     }
@@ -273,7 +282,7 @@ pub fn reset() {
 }
 
 pub fn fill() {
-    let host = shell::active_host();
+    let host = here();
     if host.is_empty() {
         return overlay::toast("Open the sign-in page first");
     }
@@ -376,7 +385,7 @@ fn finish(mut vault: Map<String, Value>, pin: &str, kept: Option<String>) {
                 .and_then(|plain| serde_json::from_slice::<Value>(&plain).ok());
             write(&vault);
             match secret {
-                Some(_) if shell::active_host() != host => "The page changed, nothing was filled".to_string(),
+                Some(_) if here() != host => "The page changed, nothing was filled".to_string(),
                 Some(secret) => {
                     shell::script(&PUT.replace("@@", &secret.to_string()));
                     "Filled from the vault".to_string()
@@ -433,7 +442,7 @@ fn finish(mut vault: Map<String, Value>, pin: &str, kept: Option<String>) {
                     let secret = sealed.as_str().and_then(unhex).and_then(|sealed| crypt(&sealed, Some(pin), false)).and_then(|plain| serde_json::from_slice::<Value>(&plain).ok());
                     if let Some(secret) = secret {
                         let field = |key: &str| crate::data::quote(secret.get(key).and_then(Value::as_str).unwrap_or(""));
-                        out.push_str(&format!("{},{},{},{}\n", crate::data::quote(host), crate::data::quote(&format!("https://{host}/")), field("u"), field("p")));
+                        out.push_str(&format!("{},{},{},{}\n", crate::data::quote(host), crate::data::quote(&if host.contains("://") { format!("{host}/") } else { format!("https://{host}/") }), field("u"), field("p")));
                         total += 1;
                     }
                 }

@@ -360,7 +360,7 @@ pub fn passwords_from_file(path: &Path) {
         .iter()
         .skip(skip)
         .filter_map(|r| {
-            let host = store::host(r.get(url)?.trim());
+            let host = vault::key_of(r.get(url)?.trim());
             let pass = r.get(pass)?.clone();
             (!host.is_empty() && !pass.is_empty()).then(|| (host, r.get(user).cloned().unwrap_or_default(), pass))
         })
