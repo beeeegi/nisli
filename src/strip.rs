@@ -106,6 +106,7 @@ struct Strip {
     sizing: bool,
     guide: Option<f32>,
     folds: Vec<usize>,
+    wheel: i32,
 }
 
 thread_local! {
@@ -1532,8 +1533,19 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             0
         }
         WM_MOUSEWHEEL => {
-            let delta = ((wparam >> 16) & 0xFFFF) as i16 as f32;
-            shell::step(if delta > 0.0 { -1 } else { 1 });
+            let delta = ((wparam >> 16) & 0xFFFF) as i16 as i32;
+            let n = st(|s| {
+                if s.wheel.signum() * delta.signum() < 0 {
+                    s.wheel = 0;
+                }
+                s.wheel += delta;
+                let n = s.wheel / 120;
+                s.wheel -= n * 120;
+                n
+            });
+            if n != 0 {
+                shell::step(-n);
+            }
             0
         }
         WM_ERASEBKGND => 1,
