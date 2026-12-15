@@ -3344,6 +3344,12 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             }
             0
         }
+        WM_QUERYENDSESSION => {
+            store::save_visits();
+            common(|c| c.stale = true);
+            save_session();
+            1
+        }
         WM_CLOSE => {
             if with(|s| s.closing) == Some(true) {
                 return 0;
