@@ -3362,11 +3362,13 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         WM_KEYDOWN | WM_SYSKEYDOWN => {
             let down = |key: i32| unsafe { GetKeyState(key) } < 0;
-            if cmd::hotkey(wparam as i32, down(0x11), down(0x10), down(0x12)) {
+            let (ctrl, shift, alt) = (down(0x11), down(0x10), down(0x12));
+            if cmd::hotkey(wparam as i32, ctrl, shift, alt) || cmd::chrome_key(wparam as i32, ctrl, shift, alt) {
                 return 0;
             }
             unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
         }
+        WM_SYSCHAR if wparam != 0x20 => 0,
         WM_CHAR => {
             if let Some(c) = overlay::char_of(wparam).filter(|c| !c.is_control()) {
                 overlay::open_with(&c.to_string());
