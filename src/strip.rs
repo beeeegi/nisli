@@ -955,13 +955,13 @@ pub fn refresh() {
             continue;
         }
         let slot = tab.id + 1000;
-        let held = drag.filter(|d| d.0 == tab.id && d.2);
-        b.scene.slots.push(Slot { id: slot, x: held.map(|d| d.1).unwrap_or(x), w: tw });
+        let px = drag.filter(|d| d.0 == tab.id && d.2).map(|d| d.1).unwrap_or(x);
+        b.scene.slots.push(Slot { id: slot, x: px, w: tw });
         slots.push((i, x, tw, tab.pinned));
-        let rect = [x, c1 - th / 2.0, tw, th];
+        let rect = [px, c1 - th / 2.0, tw, th];
         let radius = (10.0 * k).round();
         if active {
-            b.scene.quads.push(Quad { rect: [x + 4.0 * k, c1 - 6.0 * k, tw - 8.0 * k, 26.0 * k], fill: [0.0, 0.0, 0.0, 0.5], radius, soft: 12.0 * k, slot, side: 2, ..Default::default() });
+            b.scene.quads.push(Quad { rect: [px + 4.0 * k, c1 - 6.0 * k, tw - 8.0 * k, 26.0 * k], fill: [0.0, 0.0, 0.0, 0.5], radius, soft: 12.0 * k, slot, side: 2, ..Default::default() });
             b.scene.quads.push(Quad { rect, fill: [0.9, 0.93, 0.98, 0.18], line: white(0.15), radius, border: 1.0, slot, side: 2, ..Default::default() });
         } else if tab.other {
             b.scene.quads.push(Quad { rect, fill: white(0.11), line: white(0.08), radius, border: 1.0, slot, side: 2, ..Default::default() });
@@ -970,13 +970,13 @@ pub fn refresh() {
             b.scene.quads.push(Quad { rect, fill: white(fill), line: white(0.035), radius, border: 1.0, slot, side: 2, ..Default::default() });
         }
         if tab.loading {
-            b.scene.quads.push(Quad { rect: [x + 10.0 * k, c1 + 13.0 * k, tw - 20.0 * k, 2.0 * k], fill: tone(warm(), 1.0), radius: k, sweep: true, slot, side: 2, ..Default::default() });
+            b.scene.quads.push(Quad { rect: [px + 10.0 * k, c1 + 13.0 * k, tw - 20.0 * k, 2.0 * k], fill: tone(warm(), 1.0), radius: k, sweep: true, slot, side: 2, ..Default::default() });
         }
         let wide = !tab.pinned && tw > 58.0 * k;
         let fav = (18.0 * k).round();
-        let icon_x = if wide { x + (9.0 * k).round() + fav / 2.0 } else { x + (tw / 2.0).round() };
+        let icon_x = if wide { px + (9.0 * k).round() + fav / 2.0 } else { px + (tw / 2.0).round() };
         if active {
-            lamp = [held.map(|d| d.1 + (icon_x - x)).unwrap_or(icon_x), c1];
+            lamp = [icon_x, c1];
         }
         if tab.home {
             ico(&mut b.scene, "search", icon_x, c1, 14.0 * k, if active { INK } else { HAZE }, slot, 0);
@@ -988,7 +988,7 @@ pub fn refresh() {
         if wide {
             let box_w = (20.0 * k).round();
             let closable = active || (hot && tw > 92.0 * k);
-            let mut right = x + tw - (6.0 * k).round();
+            let mut right = px + tw - (6.0 * k).round();
             if closable {
                 let cl = [right - box_w, c1 - box_w / 2.0, box_w, box_w];
                 if hover == Hit::Close(i) {
@@ -1009,7 +1009,7 @@ pub fn refresh() {
                 ico(&mut b.scene, if tab.pane == 1 { "panel-left" } else { "panel-right" }, right - box_w / 2.0, c1, 14.0 * k, if active { tone_u8(warm()) } else { HAZE }, slot, 1);
                 right -= box_w;
             }
-            let text_x = x + (9.0 * k).round() + fav + (8.0 * k).round();
+            let text_x = px + (9.0 * k).round() + fav + (8.0 * k).round();
             b.scene.labels.push(Label {
                 text: tab.title.clone(),
                 x: text_x,
@@ -1023,7 +1023,7 @@ pub fn refresh() {
                 ..Default::default()
             });
         }
-        b.zone(Hit::Tab(i), rect, if tab.asleep { "Asleep, click to wake" } else { &tab.title });
+        b.zone(Hit::Tab(i), [x, c1 - th / 2.0, tw, th], if tab.asleep { "Asleep, click to wake" } else { &tab.title });
         if view.mark == Some(i) {
             b.scene.quads.push(Quad { rect: [x - gap / 2.0 - 1.5 * k, c1 - 13.0 * k, 3.0 * k, 26.0 * k], fill: tone(warm(), 1.0), radius: 1.5 * k, ..Default::default() });
         }
@@ -1396,6 +1396,9 @@ fn dragging(hwnd: HWND, x: f32, y: f32) {
             .filter(|t| t.3 == pinned)
             .min_by(|a, b| (a.1 + a.2 / 2.0 - centre).abs().total_cmp(&(b.1 + b.2 / 2.0 - centre).abs()))
             .map(|t| t.0)?;
+        if from != to {
+            s.hover = Hit::Tab(to);
+        }
         Some((from, to))
     });
     match step {
