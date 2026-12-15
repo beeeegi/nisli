@@ -100,7 +100,7 @@
     } else if (T.kind === 'local' || T.kind === 'session') {
       const all = T[T.kind];
       const list = (all || []).filter(([k, v]) => !q || k.toLowerCase().includes(q) || String(v).toLowerCase().includes(q));
-      body = all == null ? '<div class="scan-note">Reading…</div>' : `<table class="dv-table st-tbl"><colgroup><col style="width:30%"><col><col style="width:30px"></colgroup><thead><tr><th>Key</th><th>Value</th><th></th></tr></thead><tbody>${list.map(([k, v]) => `<tr data-kvk="${h(k)}"${T.sel === k ? ' class="sel"' : ''}><td title="${h(k)}">${h(k)}</td><td contenteditable spellcheck="false" data-kvval title="${h(String(v).slice(0, 400))}">${h(String(v).slice(0, 2000))}</td><td><button class="dv-b del" type="button" data-kvdel="${h(k)}" title="Delete">${lu('trash')}</button></td></tr>`).join('')}</tbody></table>${list.length ? '' : `<div class="empty">Nothing in ${T.kind} storage.</div>`}<div class="px-custom"><input class="dv-in" data-keep="kvnew" placeholder="Add: key=value" spellcheck="false"><button class="dv-b" type="button" data-dv="kvadd">${lu('plus')}Add</button></div>`;
+      body = all == null ? '<div class="scan-note">Reading…</div>' : `<table class="dv-table st-tbl"><colgroup><col style="width:30%"><col><col style="width:30px"></colgroup><thead><tr><th>Key</th><th>Value</th><th></th></tr></thead><tbody>${list.map(([k, v]) => `<tr data-kvk="${h(k)}"${T.sel === k ? ' class="sel"' : ''}><td title="${h(k)}">${h(k)}</td><td${String(v).length > 2000 || /[\r\0]/.test(v) ? '' : ' contenteditable spellcheck="false"'} data-kvval title="${h(String(v).slice(0, 400))}">${h(String(v).slice(0, 2000))}</td><td><button class="dv-b del" type="button" data-kvdel="${h(k)}" title="Delete">${lu('trash')}</button></td></tr>`).join('')}</tbody></table>${list.length ? '' : `<div class="empty">Nothing in ${T.kind} storage.</div>`}<div class="px-custom"><input class="dv-in" data-keep="kvnew" placeholder="Add: key=value" spellcheck="false"><button class="dv-b" type="button" data-dv="kvadd">${lu('plus')}Add</button></div>`;
       if (T.sel != null) {
         const v = (all || []).find(x => x[0] === T.sel);
         if (v) body += `<div class="dv-detail"><div class="dv-tabs"><button class="dv-tab on">${h(v[0])}</button><span style="flex:1"></span><button class="dv-b" type="button" data-dv="kvdecode">${lu('binary')}Decode</button><button class="dv-b" type="button" data-dv="kvcopy">${lu('copy')}</button></div><div class="dv-scroll"><pre class="dv-raw big">${h(pretty(v[1]))}</pre></div></div>`;
@@ -190,6 +190,8 @@
       }
       const r = cell.closest('[data-kvk]');
       if (r && cell.hasAttribute('data-kvval')) {
+        const o = (T[T.kind] || []).find(x => x[0] === r.dataset.kvk);
+        if (o && v === String(o[1])) return;
         await evalv(`${T.kind}Storage.setItem(${jsStr(r.dataset.kvk)}, ${jsStr(v)})`);
         return kv(T.kind);
       }
