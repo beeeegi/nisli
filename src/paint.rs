@@ -430,6 +430,7 @@ pub struct Pane {
     pub intro_clock: f32,
     pub intro_last: Option<Instant>,
     pub skip: f32,
+    edited: bool,
 }
 
 pub const INTRO: f32 = 3.15;
@@ -486,7 +487,10 @@ static LOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(
 pub fn edit<R>(f: impl FnOnce(&mut Pane) -> R) -> Option<R> {
     let id = crate::shell::window() as isize;
     let mut guard = SHARED.lock().ok()?;
-    let out = guard.as_mut()?.panes.get_mut(&id).map(f);
+    let out = guard.as_mut()?.panes.get_mut(&id).map(|p| {
+        p.edited = true;
+        f(p)
+    });
     WAKE.notify_all();
     out
 }
@@ -572,6 +576,7 @@ pub fn add(window: HWND, strip: HWND, over: HWND) {
         intro_clock: 0.0,
         intro_last: None,
         skip: 0.0,
+        edited: false,
     };
     let Ok(mut guard) = SHARED.lock() else {
         return;
@@ -1551,7 +1556,8 @@ fn run() -> bool {
                         unsafe { PostMessageW(p.over_window as HWND, DONE, 0, 0) };
                     }
                     let busy = p.bar.open || bar > 0.001 || intro;
-                    let lively = st.moving || intro || st.resized.elapsed() < Duration::from_millis(700) || veil > 0.001 || p.strip.quads.iter().any(|q| q.sweep);
+                    let urgent = intro || (p.bar.open && (p.edited || bar < 0.999)) || (!p.bar.open && bar > 0.001);
+                    let lively = st.moving || intro || st.resized.elapsed() < Duration::from_millis(700) || veil > 0.001;
                     let buried = intro && p.intro.is_some() && p.intro_clock + p.skip < 1.3 && st.sized_first.is_some();
                     let due = !p.paused && !buried && (p.strip_dirty || lively || (!still && st.tick.elapsed() >= beat));
                     let strip = due.then(|| {
@@ -1569,12 +1575,13 @@ fn run() -> bool {
                             thick: veil,
                         }
                     });
-                    let wanted = (live_over && (busy || p.menu_dirty || p.shore_dirty || menu != st.drawn_menu || shore != st.drawn_shore || toast + veil * 2.0 != st.drawn_extra))
-                        || (strip.is_some() && (!p.cards.is_empty() || st.masked || shore > 0.001 || (p.sheet && menu > 0.001)));
+                    let wanted = (live_over && (urgent || p.menu_dirty || p.shore_dirty || menu != st.drawn_menu || shore != st.drawn_shore || toast + veil * 2.0 != st.drawn_extra))
+                        || (strip.is_some() && (p.bar.open || !p.cards.is_empty() || st.masked || shore > 0.001 || (p.sheet && menu > 0.001)));
                     let over = wanted.then(|| {
                         let same = !busy && !p.menu_dirty && !p.shore_dirty && menu == st.drawn_menu && shore == st.drawn_shore && toast + veil * 2.0 == st.drawn_extra;
                         p.menu_dirty = false;
                         p.shore_dirty = false;
+                        p.edited = false;
                         let mut list = used(&p.bar_scene, icons);
                         list.extend(used(&p.menu_scene, icons));
                         list.extend(used(&p.shore_scene, icons));
