@@ -136,7 +136,8 @@ fn newer(theirs: &str, ours: &str) -> bool {
 }
 
 fn fetch(url: &str, root: &str) -> Result<Option<String>, String> {
-    let text = ureq::get(url).call().map_err(|e| e.to_string())?.body_mut().read_to_string().map_err(|e| e.to_string())?;
+    let agent: ureq::Agent = ureq::Agent::config_builder().https_only(true).build().into();
+    let text = agent.get(url).call().map_err(|e| e.to_string())?.body_mut().read_to_string().map_err(|e| e.to_string())?;
     let info: serde_json::Value = serde_json::from_str(&text).map_err(|_| "bad update feed".to_string())?;
     let version = info.get("version").and_then(|v| v.as_str()).ok_or("feed has no version")?.to_string();
     if !newer(&version, env!("CARGO_PKG_VERSION")) {
@@ -149,7 +150,7 @@ fn fetch(url: &str, root: &str) -> Result<Option<String>, String> {
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).map_err(|e| e.to_string())?;
     let zip = base.join("package.zip");
-    let mut body = ureq::get(&link).call().map_err(|e| e.to_string())?;
+    let mut body = agent.get(&link).call().map_err(|e| e.to_string())?;
     let bytes = body.body_mut().with_config().limit(1 << 31).read_to_vec().map_err(|e| e.to_string())?;
     if sha256(&bytes)? != want {
         return Err("download did not match its checksum".into());
