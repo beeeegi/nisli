@@ -57,11 +57,11 @@
     const ruled = applyRules(req);
     const wantCatch = F.catching && (!F.onlyApi || API.has(p.resourceType));
     if (!wantCatch) {
-      if (ruled) return CDP.try('Fetch.continueRequest', { requestId: p.requestId, url: ruled.url, method: ruled.method, headers: toList(ruled.headers), postData: ruled.body ? b64(ruled.body) : undefined });
+      if (ruled) return CDP.try('Fetch.continueRequest', { requestId: p.requestId, url: ruled.url, method: ruled.method, headers: toList(ruled.headers), postData: ruled.body !== (req.postData || '') ? b64(ruled.body) : undefined });
       return CDP.try('Fetch.continueRequest', { requestId: p.requestId });
     }
     const src = ruled || { url: req.url, method: req.method, headers: req.headers, body: req.postData || '' };
-    F.queue.push({ id: p.requestId, type: p.resourceType, m: src.method, url: src.url, headers: src.headers, body: src.body, at: Date.now() });
+    F.queue.push({ id: p.requestId, type: p.resourceType, m: src.method, url: src.url, headers: src.headers, body: src.body, orig: req.postData || '', at: Date.now() });
     if (!F.pick) pickQ(F.queue[0].id);
     D.chrome();
     if (st.view === 'forge') {
@@ -98,6 +98,11 @@
       if (i > 0) o[l.slice(0, i).trim()] = l.slice(i + 1).trim();
     });
     return o;
+  };
+  const shown = s => {
+    const d = document.createElement('div');
+    d.innerHTML = `<textarea>${h(s)}</textarea>`;
+    return d.firstChild.value;
   };
   function read(view) {
     if (!F.ed || !view) return;
@@ -259,7 +264,8 @@
     const q = F.pick;
     if (!q) return;
     if (F.fake != null) return A.fgfulfill();
-    const ok = await CDP.try('Fetch.continueRequest', { requestId: q, url: F.ed.url, method: F.ed.m, headers: toList(F.ed.headers), postData: F.ed.body ? b64(F.ed.body) : undefined });
+    const it = F.queue.find(x => x.id === q);
+    const ok = await CDP.try('Fetch.continueRequest', { requestId: q, url: F.ed.url, method: F.ed.m, headers: toList(F.ed.headers), postData: F.ed.body !== shown(it.orig) ? b64(F.ed.body) : undefined });
     D.toast(ok ? 'Sent on' : 'That request already timed out');
     done(q);
   };
