@@ -568,7 +568,7 @@ pub fn open(kind: Kind) {
         }
     });
     if kind == Kind::Settings {
-        shell::refetch_icons();
+        shell::fetch_icons();
     }
 }
 
