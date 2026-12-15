@@ -23,6 +23,7 @@ pub struct Item {
     pub state: u8,
     pub when: u64,
     live: bool,
+    private: bool,
 }
 
 thread_local! {
@@ -70,6 +71,7 @@ pub fn load() {
                 state: if state == DONE { DONE } else { STOPPED },
                 when: v.get("when")?.as_u64()?,
                 live: false,
+                private: false,
             })
         })
         .collect();
@@ -81,6 +83,7 @@ fn save() {
         Value::Array(
             l.borrow()
                 .iter()
+                .filter(|d| !d.private)
                 .take(200)
                 .map(|d| json!({ "name": d.name, "path": d.path, "url": d.url, "got": d.got, "total": d.total, "state": d.state, "when": d.when }))
                 .collect(),
@@ -121,7 +124,7 @@ pub fn free_path(name: &str) -> String {
     base.to_string_lossy().to_string()
 }
 
-pub fn update(item: &DownloadItem, callback: Option<&DownloadItemCallback>) {
+pub fn update(item: &DownloadItem, callback: Option<&DownloadItemCallback>, private: bool) {
     if item.is_valid() == 0 {
         return;
     }
@@ -166,7 +169,8 @@ pub fn update(item: &DownloadItem, callback: Option<&DownloadItemCallback>) {
         let at = l.iter().position(|d| d.live && d.id == id);
         let before = at.map(|i| l[i].state);
         let named = at.is_some_and(|i| !l[i].name.is_empty());
-        let entry = Item { id, name: name.clone(), path, url, got: item.received_bytes(), total: item.total_bytes(), speed: item.current_speed(), state, when: store::now(), live: true };
+        let private = private || at.is_some_and(|i| l[i].private);
+        let entry = Item { id, name: name.clone(), path, url, got: item.received_bytes(), total: item.total_bytes(), speed: item.current_speed(), state, when: store::now(), live: true, private };
         match at {
             Some(i) => {
                 let when = l[i].when;
@@ -277,6 +281,10 @@ pub fn clear() {
     LIST.with(|l| l.borrow_mut().retain(|d| d.live && matches!(d.state, GOING | PAUSED)));
     save();
     let _ = std::fs::remove_file(file().with_added_extension("bad"));
+}
+
+pub fn forget_private() {
+    LIST.with(|l| l.borrow_mut().retain(|d| !d.private));
 }
 
 pub fn size(bytes: i64) -> String {
