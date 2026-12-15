@@ -154,6 +154,37 @@ pub fn init(root: &str) {
         })
         .collect();
     VISITS.with(|h| *h.borrow_mut() = visits);
+    prune_icons();
+}
+
+fn prune_icons() {
+    fn hosts(marks: &[Mark], keep: &mut std::collections::HashSet<u64>) {
+        for mark in marks {
+            if mark.url.is_empty() {
+                hosts(&mark.kids, keep);
+            } else {
+                keep.insert(host_key(&host(&mark.url)));
+            }
+        }
+    }
+    let mut keep = std::collections::HashSet::new();
+    MARKS.with(|m| hosts(&m.borrow(), &mut keep));
+    VISITS.with(|h| keep.extend(h.borrow().iter().map(|v| host_key(&host(&v.url)))));
+    keep.extend(crate::shell::ENGINE_HOSTS.iter().map(|h| host_key(h)));
+    keep.extend(crate::shell::shortcuts().iter().map(|s| host_key(&host(&s.2))));
+    let dir = file("icons");
+    std::thread::spawn(move || {
+        let Ok(list) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in list.flatten() {
+            let key = entry.file_name().to_str().and_then(|n| n.strip_suffix(".bin")).and_then(|n| u64::from_str_radix(n, 16).ok());
+            let old = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() > 90 * 86400);
+            if old && key.is_some_and(|k| !keep.contains(&k)) {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    });
 }
 
 fn parse(value: &Value) -> Vec<Mark> {
