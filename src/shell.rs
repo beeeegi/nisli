@@ -1108,6 +1108,10 @@ pub fn new_tab() {
 }
 
 pub fn open(url: &str) {
+    if url.starts_with("nisli://") {
+        crate::panel::from_url(url);
+        return open_settings();
+    }
     let Some(browser) = spawn(url) else {
         return;
     };
