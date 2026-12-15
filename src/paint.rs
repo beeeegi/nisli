@@ -664,9 +664,6 @@ impl Gpu {
         if self.shaped.contains_key(&key) {
             return;
         }
-        if self.shaped.len() > 700 {
-            self.shaped.clear();
-        }
         let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(label.size, label.size * 1.3));
         buffer.set_wrap(Wrap::None);
         if !label.icon {
@@ -788,6 +785,9 @@ impl Gpu {
         let prepared = if keep {
             true
         } else {
+        if self.shaped.len() > 700 {
+            self.shaped.clear();
+        }
         for label in &scene.labels {
             self.shape(label);
         }
