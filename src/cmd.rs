@@ -502,6 +502,7 @@ pub fn run(cmd: Cmd) {
             }
             let on = shell::notify_rule(&host) != Some(true);
             shell::notify_set(&host, on);
+            shell::notify_sync(Some(&host), false);
             overlay::toast(&format!("{host} {} send notifications", if on { "can now" } else { "can no longer" }));
         }
         Cmd::Copy(text) => {
