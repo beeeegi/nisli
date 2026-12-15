@@ -416,7 +416,8 @@ pub fn typed(c: char) {
 }
 
 pub fn key(code: usize, hwnd: HWND) -> Outcome {
-    press(code, unsafe { GetKeyState(0x11) } < 0, unsafe { GetKeyState(0x10) } < 0, hwnd)
+    let alt = unsafe { GetKeyState(0x12) } < 0;
+    press(code, unsafe { GetKeyState(0x11) } < 0 && !alt, unsafe { GetKeyState(0x10) } < 0, hwnd)
 }
 
 pub fn press(code: usize, ctrl: bool, shift: bool, hwnd: HWND) -> Outcome {

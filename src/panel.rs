@@ -1795,13 +1795,13 @@ pub fn key(code: i32, ctrl: bool, shift: bool, alt: bool) -> bool {
     }
     if searching() {
         let used = match code {
-            0x08 if ctrl => QUERY.with(|q| q.borrow_mut().clear()) == (),
+            0x08 if ctrl && !alt => QUERY.with(|q| q.borrow_mut().clear()) == (),
             0x08 => QUERY.with(|q| q.borrow_mut().pop()).is_some(),
             0x1B => {
                 let had = QUERY.with(|q| std::mem::take(&mut *q.borrow_mut())).len() > 0;
                 had || SITE.with(|s| std::mem::take(&mut *s.borrow_mut())).len() > 0 || RANGE.replace(0) != 0
             }
-            0x56 if ctrl => match crate::bar::paste(shell::window()) {
+            0x56 if ctrl && !alt => match crate::bar::paste(shell::window()) {
                 Some(text) => {
                     let line = text.lines().next().unwrap_or("").trim().to_string();
                     QUERY.with(|q| {
@@ -1839,7 +1839,7 @@ pub fn key(code: i32, ctrl: bool, shift: bool, alt: bool) -> bool {
                     form.focus = if shift { (form.focus + n - 1) % n } else { (form.focus + 1) % n };
                 }
             }),
-            0x56 if ctrl => {
+            0x56 if ctrl && !alt => {
                 if let Some(text) = crate::bar::paste(shell::window()) {
                     STATE.with(|s| {
                         if let Some(form) = s.borrow_mut().form.as_mut() {
