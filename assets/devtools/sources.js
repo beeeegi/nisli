@@ -480,13 +480,14 @@
         const i = Number(ln.dataset.line);
         const [o, c] = pos(L, i);
         const has = [...bpsOf(S.file.url).keys()].some(k => bpLine(L, k) === i);
+        const sid = S.file.kind === 'js' ? S.file.sid : S.file.kind === 'doc' ? ([...S.scripts.values()].find(s => s.url === S.file.url && s.start <= o && o <= s.end) || {}).sid : null;
         D.menu(
           [
             [has ? 'Remove breakpoint' : 'Add breakpoint', '', () => toggleBp(o, c)],
             ['Add conditional breakpoint…', '', () => askBp(o, c, false)],
             ['Add logpoint…', '', () => askBp(o, c, true)],
             '-',
-            ['Continue to here', '', () => S.paused && CDP.try('Debugger.continueToLocation', { location: { scriptId: S.paused.callFrames[0].location.scriptId, lineNumber: o, columnNumber: c } }), !S.paused],
+            ['Continue to here', '', () => S.paused && CDP.try('Debugger.continueToLocation', { location: { scriptId: sid, lineNumber: o, columnNumber: c } }), !S.paused || !sid],
             ['Copy line', '', () => D.copy(L.ls[i], 'Line')],
           ],
           e.clientX,
