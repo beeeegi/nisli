@@ -2364,6 +2364,7 @@ pub fn pin(index: usize) {
         s.tabs.insert(edge, tab);
         keep_active(s, current);
     });
+    common(|c| c.stale = true);
     refresh();
 }
 
@@ -2389,6 +2390,7 @@ pub fn shift(from: usize, to: usize) {
         s.tabs.insert(to, tab);
         keep_active(s, current);
     });
+    common(|c| c.stale = true);
     strip::refresh();
 }
 
@@ -2693,9 +2695,13 @@ pub fn moved(bid: i32, url: String) {
         return;
     }
     let Some(_scope) = scope_of(bid) else {
-        parked(bid, |t| t.url = url);
+        parked(bid, |t| {
+            t.url = url;
+            common(|c| c.stale = true);
+        });
         return;
     };
+    common(|c| c.stale = true);
     tab_mut(bid, |t| {
         if store::host(&t.url) != store::host(&url) || t.icon == 0 {
             let cached = store::host_key(&store::host(&url));
