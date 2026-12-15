@@ -44,7 +44,7 @@
         const name = Object.keys(out.headers).find(k => k.toLowerCase() === mk.trim().toLowerCase());
         if (name && (!mv.length || out.headers[name].trim() === mv.join(':').trim())) {
           delete out.headers[name];
-          if (r.put.trim()) out.headers[pk.trim()] = pv.join(':').trim();
+          if (r.put.trim() && /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(pk.trim())) out.headers[pk.trim()] = pv.join(':').trim();
           hit = true;
         }
       }
@@ -57,7 +57,7 @@
     const ruled = applyRules(req);
     const wantCatch = F.catching && (!F.onlyApi || API.has(p.resourceType));
     if (!wantCatch) {
-      if (ruled) return CDP.try('Fetch.continueRequest', { requestId: p.requestId, url: ruled.url, method: ruled.method, headers: toList(ruled.headers), postData: ruled.body !== (req.postData || '') ? b64(ruled.body) : undefined });
+      if (ruled && (await CDP.try('Fetch.continueRequest', { requestId: p.requestId, url: ruled.url, method: ruled.method, headers: toList(ruled.headers), postData: ruled.body !== (req.postData || '') ? b64(ruled.body) : undefined }))) return;
       return CDP.try('Fetch.continueRequest', { requestId: p.requestId });
     }
     const src = ruled || { url: req.url, method: req.method, headers: req.headers, body: req.postData || '' };
@@ -265,8 +265,9 @@
     if (!q) return;
     if (F.fake != null) return A.fgfulfill();
     const it = F.queue.find(x => x.id === q);
-    const ok = await CDP.try('Fetch.continueRequest', { requestId: q, url: F.ed.url, method: F.ed.m, headers: toList(F.ed.headers), postData: F.ed.body !== shown(it.orig) ? b64(F.ed.body) : undefined });
-    D.toast(ok ? 'Sent on' : 'That request already timed out');
+    const e = await CDP.send('Fetch.continueRequest', { requestId: q, url: F.ed.url, method: F.ed.m, headers: toList(F.ed.headers), postData: F.ed.body !== shown(it.orig) ? b64(F.ed.body) : undefined }).then(() => null, x => x);
+    if (e && !/InterceptionId/.test(e.message)) return D.toast(e.message);
+    D.toast(e ? 'That request already timed out' : 'Sent on');
     done(q);
   };
   A.fgfulfill = async () => {
@@ -279,8 +280,9 @@
     const lines = head.split('\n');
     const code = Number((lines[0].match(/\d{3}/) || [200])[0]);
     const hdr = parseHead(lines.slice(1).join('\n'));
-    const ok = await CDP.try('Fetch.fulfillRequest', { requestId: F.pick, responseCode: code, responseHeaders: toList(hdr), body: b64(rest.join('\n\n')) });
-    D.toast(ok ? `Answered with a fake ${code}` : 'That request already timed out');
+    const e = await CDP.send('Fetch.fulfillRequest', { requestId: F.pick, responseCode: code, responseHeaders: toList(hdr), body: b64(rest.join('\n\n')) }).then(() => null, x => x);
+    if (e && !/InterceptionId/.test(e.message)) return D.toast(e.message);
+    D.toast(e ? 'That request already timed out' : `Answered with a fake ${code}`);
     done(F.pick);
   };
   A.fgdrop = async () => {
