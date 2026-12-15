@@ -411,6 +411,28 @@ wrap_dev_tools_message_observer! {
     }
 }
 
+pub fn vault_watch() -> DevToolsMessageObserver {
+    VaultWatch::new()
+}
+
+wrap_dev_tools_message_observer! {
+    struct VaultWatch;
+
+    impl DevToolsMessageObserver {
+        fn on_dev_tools_method_result(
+            &self,
+            browser: Option<&mut Browser>,
+            message_id: ::std::os::raw::c_int,
+            success: ::std::os::raw::c_int,
+            result: Option<&[u8]>,
+        ) {
+            if let Some(browser) = browser {
+                vault::answered(browser, message_id, success != 0, result.unwrap_or_default());
+            }
+        }
+    }
+}
+
 pub fn icon_done(bid: i32, key: u64, alias: u64) -> DownloadImageCallback {
     IconDone::new(bid, key, alias, String::new(), 0)
 }
@@ -1129,10 +1151,7 @@ wrap_display_handler! {
                 return 1;
             }
             let _scope = shell::scope_of(bid);
-            if vault::waiting() && vault::heard(&text) {
-                return 1;
-            }
-            vault::noticed(&text, &shell::host_of(bid)) as i32
+            vault::noticed(&text, bid) as i32
         }
 
         fn on_address_change(
@@ -1205,6 +1224,7 @@ wrap_life_span_handler! {
 
         fn on_before_close(&self, browser: Option<&mut Browser>) {
             if let Some(browser) = browser {
+                vault::gone(browser.identifier());
                 shell::detach(browser.identifier());
             }
         }

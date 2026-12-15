@@ -1,12 +1,13 @@
 use crate::panel;
 use crate::{overlay, shell, store};
+use cef::{Browser, ImplBrowser, ImplBrowserHost, Registration};
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
 use std::io::Write;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 use windows_sys::Win32::Foundation::LocalFree;
-use windows_sys::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData};
+use windows_sys::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom, CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData};
 
 enum Job {
     Fill(String),
@@ -22,15 +23,16 @@ struct State {
     pin: String,
     first: Option<String>,
     note: String,
-    nonce: String,
     old: Option<String>,
-    watch: String,
+    watch: Vec<(i32, String)>,
+    hooks: Vec<(i32, Registration)>,
     offer: Option<(String, String, String)>,
+    hosts: Option<Vec<String>>,
 }
 
 thread_local! {
     static STATE: RefCell<State> = const {
-        RefCell::new(State { job: None, pin: String::new(), first: None, note: String::new(), nonce: String::new(), old: None, watch: String::new(), offer: None })
+        RefCell::new(State { job: None, pin: String::new(), first: None, note: String::new(), old: None, watch: Vec::new(), hooks: Vec::new(), offer: None, hosts: None })
     };
 }
 
@@ -91,6 +93,7 @@ fn read() -> Option<Map<String, Value>> {
 fn write(vault: &Map<String, Value>) -> bool {
     let plain = Value::Object(vault.clone()).to_string();
     let tmp = file().with_extension("bin.tmp");
+    STATE.with(|s| s.borrow_mut().hosts = None);
     match crypt(plain.as_bytes(), None, true) {
         Some(sealed) => std::fs::File::create(&tmp).and_then(|mut f| f.write_all(&sealed).and_then(|_| f.sync_all())).and_then(|_| std::fs::rename(&tmp, file())).is_ok(),
         None => false,
@@ -106,8 +109,12 @@ fn wait(vault: &Map<String, Value>) -> u64 {
 }
 
 pub fn hosts() -> Vec<String> {
+    if let Some(list) = STATE.with(|s| s.borrow().hosts.clone()) {
+        return list;
+    }
     let mut list: Vec<String> = read().and_then(|v| v.get("sites").and_then(Value::as_object).map(|s| s.keys().cloned().collect())).unwrap_or_default();
     list.sort();
+    STATE.with(|s| s.borrow_mut().hosts = Some(list.clone()));
     list
 }
 
@@ -148,36 +155,92 @@ pub fn set_pin() {
     begin(if read().is_some() { Job::Rekey } else { Job::Setup });
 }
 
-const WATCH: &str = "(()=>{let last='';const send=()=>{const all=[...document.querySelectorAll('input[type=password]')];const p=all.find(e=>e.value&&e.offsetParent!==null)||all.find(e=>e.value);if(!p||p.value===last)return;last=p.value;const f=p.form||document;const c=[...f.querySelectorAll('input')].filter(e=>['text','email','tel',''].includes((e.getAttribute('type')||'').toLowerCase())&&e.value);const b=c.filter(e=>e.compareDocumentPosition(p)&4);const u=(b[b.length-1]||c[0]||{}).value||'';console.log('@@'+JSON.stringify({u,p:p.value}))};document.addEventListener('change',e=>{if(e.target&&e.target.type==='password')send()},true);document.addEventListener('submit',send,true);document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.tagName==='INPUT')send()},true)})()";
+const WATCH: &str = "(()=>{const had=Object.hasOwn(self,'nisli');self.nisli='@@';if(had)return;let last='';const send=()=>{const all=[...document.querySelectorAll('input[type=password]')];const p=all.find(e=>e.value&&e.offsetParent!==null)||all.find(e=>e.value);if(!p||p.value===last)return;last=p.value;const f=p.form||document;const c=[...f.querySelectorAll('input')].filter(e=>['text','email','tel',''].includes((e.getAttribute('type')||'').toLowerCase())&&e.value);const b=c.filter(e=>e.compareDocumentPosition(p)&4);const u=(b[b.length-1]||c[0]||{}).value||'';console.log(self.nisli+JSON.stringify({u,p:p.value,h:location.href}))};document.addEventListener('change',e=>{if(e.isTrusted&&e.target&&e.target.type==='password')send()},true);document.addEventListener('submit',e=>{if(e.isTrusted&&navigator.userActivation.isActive)send()},true);document.addEventListener('keydown',e=>{if(e.isTrusted&&e.key==='Enter'&&e.target&&e.target.tagName==='INPUT')send()},true)})()";
 
 pub fn offers() -> bool {
     store::setting("offer_pass").and_then(|v| v.as_bool()).unwrap_or(true)
 }
 
-pub fn watch_code() -> Option<String> {
-    if !offers() {
-        return None;
+const CDP: i32 = 1_950_000_000;
+
+pub fn arm(browser: &Browser) {
+    let mut seed = [0u8; 16];
+    if !offers() || unsafe { BCryptGenRandom(std::ptr::null_mut(), seed.as_mut_ptr(), 16, BCRYPT_USE_SYSTEM_PREFERRED_RNG) } != 0 {
+        return;
     }
-    let mark = STATE.with(|s| {
+    let bid = browser.identifier();
+    STATE.with(|s| {
         let mut s = s.borrow_mut();
-        if s.watch.is_empty() {
-            let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-            s.watch = format!("nisli-watch-{nanos:x}{:x}:", std::process::id());
+        if !s.watch.iter().any(|w| w.0 == bid) {
+            s.watch.push((bid, format!("nisli-watch-{}:", hex(&seed))));
         }
-        s.watch.clone()
     });
-    Some(WATCH.replace("@@", &mark))
+    cdp(browser, 0, "Page.getFrameTree", json!({}));
 }
 
-pub fn noticed(text: &str, host: &str) -> bool {
-    let mark = STATE.with(|s| s.borrow().watch.clone());
+fn cdp(browser: &Browser, step: i32, method: &str, params: Value) {
+    let Some(host) = browser.host() else {
+        return;
+    };
+    let bid = browser.identifier();
+    let hooked = STATE.with(|s| s.borrow().hooks.iter().any(|h| h.0 == bid));
+    if let Some(hook) = (!hooked).then(|| host.add_dev_tools_message_observer(Some(&mut crate::engine::vault_watch()))).flatten() {
+        STATE.with(|s| s.borrow_mut().hooks.push((bid, hook)));
+    }
+    host.send_dev_tools_message(Some(json!({ "id": CDP + step, "method": method, "params": params }).to_string().as_bytes()));
+}
+
+pub fn answered(browser: &Browser, id: i32, ok: bool, result: &[u8]) {
+    if !ok || !(CDP..CDP + 6).contains(&id) {
+        return;
+    }
+    let (bid, step) = (browser.identifier(), id - CDP);
+    let found: Value = serde_json::from_slice(result).unwrap_or(Value::Null);
+    match step {
+        0 | 3 => {
+            if let Some(frame) = found.get("frameTree").and_then(|t| t.get("frame")?.get("id")) {
+                cdp(browser, step + 1, "Page.createIsolatedWorld", json!({ "frameId": frame, "worldName": "nisli" }));
+            }
+        }
+        1 | 4 => {
+            let code = if step == 4 { Some(GRAB.to_string()) } else { STATE.with(|s| s.borrow().watch.iter().find(|w| w.0 == bid).map(|w| WATCH.replace("@@", &w.1))) };
+            if let (Some(ctx), Some(code)) = (found.get("executionContextId"), code) {
+                cdp(browser, step + 1, "Runtime.evaluate", json!({ "expression": code, "contextId": ctx, "returnByValue": true }));
+            }
+        }
+        5 => {
+            let _scope = shell::scope_of(bid);
+            let found = found.get("result").and_then(|r| r.get("value")).cloned().unwrap_or(Value::Null);
+            let pass = found.get("p").and_then(Value::as_str).unwrap_or("").to_string();
+            let user = found.get("u").and_then(Value::as_str).unwrap_or("").to_string();
+            if pass.is_empty() {
+                overlay::toast("Type the password into the page first, then save it");
+            } else {
+                begin(Job::Save { host: store::host(found.get("h").and_then(Value::as_str).unwrap_or("")), user, pass });
+            }
+        }
+        _ => {}
+    }
+}
+
+pub fn gone(bid: i32) {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.watch.retain(|w| w.0 != bid);
+        s.hooks.retain(|h| h.0 != bid);
+    });
+}
+
+pub fn noticed(text: &str, bid: i32) -> bool {
+    let mark = STATE.with(|s| s.borrow().watch.iter().find(|w| w.0 == bid).map(|w| w.1.clone())).unwrap_or_default();
     let Some(body) = (!mark.is_empty()).then(|| text.strip_prefix(mark.as_str())).flatten() else {
         return false;
     };
     let found: Value = serde_json::from_str(body).unwrap_or(Value::Null);
     let pass = found.get("p").and_then(Value::as_str).unwrap_or("").to_string();
     let user = found.get("u").and_then(Value::as_str).unwrap_or("").to_string();
-    if pass.is_empty() || host.is_empty() || !offers() || hosts().iter().any(|h| h == host) {
+    let host = store::host(found.get("h").and_then(Value::as_str).unwrap_or(""));
+    if pass.is_empty() || host.is_empty() || !offers() || hosts().contains(&host) {
         return true;
     }
     let fresh = STATE.with(|s| {
@@ -187,7 +250,7 @@ pub fn noticed(text: &str, host: &str) -> bool {
         !same
     });
     if fresh {
-        overlay::offer(&format!("Save the password for {}?", overlay::short_host(host)), "Save", crate::cmd::Cmd::SaveOffer);
+        overlay::offer(&format!("Save the password for {}?", overlay::short_host(&host)), "Save", crate::cmd::Cmd::SaveOffer);
     }
     true
 }
@@ -220,39 +283,15 @@ pub fn fill() {
     begin(Job::Fill(host));
 }
 
-const GRAB: &str = "(()=>{const all=[...document.querySelectorAll('input[type=password]')];const p=all.find(e=>e.value&&e.offsetParent!==null)||all.find(e=>e.value);let u='';if(p){const f=p.form||document;const c=[...f.querySelectorAll('input')].filter(e=>['text','email','tel',''].includes((e.getAttribute('type')||'').toLowerCase())&&e.value);const b=c.filter(e=>e.compareDocumentPosition(p)&4);u=(b[b.length-1]||c[0]||{}).value||''}console.log('@@'+JSON.stringify({u,p:p?p.value:''}))})()";
+const GRAB: &str = "(()=>{const all=[...document.querySelectorAll('input[type=password]')];const p=all.find(e=>e.value&&e.offsetParent!==null)||all.find(e=>e.value);let u='';if(p){const f=p.form||document;const c=[...f.querySelectorAll('input')].filter(e=>['text','email','tel',''].includes((e.getAttribute('type')||'').toLowerCase())&&e.value);const b=c.filter(e=>e.compareDocumentPosition(p)&4);u=(b[b.length-1]||c[0]||{}).value||''}return{u,p:p?p.value:'',h:location.href}})()";
 
 const PUT: &str = "(()=>{const d=@@;const set=(e,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))};const all=[...document.querySelectorAll('input[type=password]')];const p=all.find(e=>e.offsetParent!==null)||all[0];const f=(p&&p.form)||document;const c=[...f.querySelectorAll('input')].filter(e=>['text','email','tel',''].includes((e.getAttribute('type')||'').toLowerCase())&&e.offsetParent!==null);const u=p?c.filter(e=>e.compareDocumentPosition(p)&4).pop():c[0];if(u&&d.u)set(u,d.u);if(p)set(p,d.p)})()";
 
 pub fn save() {
-    if shell::active_host().is_empty() {
+    let Some(browser) = shell::active_target().filter(|t| t.1.starts_with("http")).and_then(|t| shell::browser_of(t.0)) else {
         return overlay::toast("Open the sign-in page first");
-    }
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let nonce = format!("nisli-vault-{nanos:x}{:x}:", std::process::id());
-    STATE.with(|s| s.borrow_mut().nonce = nonce.clone());
-    shell::script(&GRAB.replace("@@", &nonce));
-}
-
-pub fn waiting() -> bool {
-    STATE.with(|s| !s.borrow().nonce.is_empty())
-}
-
-pub fn heard(text: &str) -> bool {
-    let nonce = STATE.with(|s| s.borrow().nonce.clone());
-    let Some(body) = (!nonce.is_empty()).then(|| text.strip_prefix(nonce.as_str())).flatten() else {
-        return false;
     };
-    STATE.with(|s| s.borrow_mut().nonce.clear());
-    let found: Value = serde_json::from_str(body).unwrap_or(Value::Null);
-    let pass = found.get("p").and_then(Value::as_str).unwrap_or("").to_string();
-    let user = found.get("u").and_then(Value::as_str).unwrap_or("").to_string();
-    if pass.is_empty() {
-        overlay::toast("Type the password into the page first, then save it");
-    } else {
-        begin(Job::Save { host: shell::active_host(), user, pass });
-    }
-    true
+    cdp(&browser, 3, "Page.getFrameTree", json!({}));
 }
 
 pub fn view() -> View {
