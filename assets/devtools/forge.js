@@ -14,14 +14,21 @@
     }
   };
 
+  async function release(q) {
+    if (q.ruled && (await CDP.try('Fetch.continueRequest', { requestId: q.id, url: q.url, method: q.m, headers: toList(q.headers), postData: q.body !== q.orig ? b64(q.body) : undefined }))) return;
+    await CDP.try('Fetch.continueRequest', { requestId: q.id });
+  }
   async function sync() {
+    if (!F.catching && F.queue.length) {
+      const list = F.queue;
+      F.queue = [];
+      F.pick = null;
+      F.ed = null;
+      for (const q of list) await release(q);
+    }
     const need = F.catching || rulesOn();
     if (need) await CDP.try('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });
-    else {
-      for (const q of F.queue) await CDP.try('Fetch.continueRequest', { requestId: q.id });
-      F.queue = [];
-      await CDP.try('Fetch.disable');
-    }
+    else await CDP.try('Fetch.disable');
     D.testing('Forge', need);
     D.cleanup('forge', need ? [{ method: 'Fetch.disable' }] : null);
   }
@@ -61,7 +68,7 @@
       return CDP.try('Fetch.continueRequest', { requestId: p.requestId });
     }
     const src = ruled || { url: req.url, method: req.method, headers: req.headers, body: req.postData || '' };
-    F.queue.push({ id: p.requestId, type: p.resourceType, m: src.method, url: src.url, headers: src.headers, body: src.body, orig: req.postData || '', at: Date.now() });
+    F.queue.push({ id: p.requestId, type: p.resourceType, m: src.method, url: src.url, headers: src.headers, body: src.body, orig: req.postData || '', ruled: !!ruled, at: Date.now() });
     if (!F.pick) pickQ(F.queue[0].id);
     D.chrome();
     if (st.view === 'forge') {
@@ -295,7 +302,7 @@
     done(F.pick);
   };
   A.fgall = async () => {
-    for (const q of F.queue) await CDP.try('Fetch.continueRequest', { requestId: q.id });
+    for (const q of F.queue) await release(q);
     F.queue = [];
     F.pick = null;
     F.ed = null;
