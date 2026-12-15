@@ -226,11 +226,12 @@ pub fn toggle(index: usize) {
 }
 
 fn launch(target: &str, select: bool) {
+    use std::os::windows::process::CommandExt;
     let mut cmd = std::process::Command::new("explorer.exe");
     if select {
-        cmd.arg(format!("/select,{target}"));
+        cmd.raw_arg(format!("/select,\"{target}\""));
     } else {
-        cmd.arg(target);
+        cmd.raw_arg(format!("\"{target}\""));
     }
     let _ = cmd.spawn();
 }
