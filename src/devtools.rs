@@ -653,7 +653,7 @@ fn fetch(method: &str, url: &str, headers: &[(String, String)], body: &str) -> R
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return Err("Only http and https URLs can be sent".into());
     }
-    let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).timeout_global(Some(std::time::Duration::from_secs(30))).build().into();
+    let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).allow_non_standard_methods(true).timeout_global(Some(std::time::Duration::from_secs(30))).build().into();
     let mut req = ureq::http::Request::builder().method(method).uri(url);
     for (k, v) in headers {
         let low = k.to_lowercase();
