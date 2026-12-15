@@ -1089,6 +1089,11 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             close();
             0
         }
+        WM_ACTIVATE if wparam & 0xFFFF != 0 && !bar && !menu => {
+            let r = unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
+            shell::sync_sheet();
+            r
+        }
         WM_KILLFOCUS => {
             let tab = panel::settings_open() && shell::settings_active();
             if (bar || menu) && !tab && !finding() && wparam as HWND != hwnd && !(cfg!(debug_assertions) && std::env::var_os("NISLI_HOLD").is_some()) {

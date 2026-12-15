@@ -3229,7 +3229,11 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                 close_panels();
             }
             tip::hide();
-            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+            let r = unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
+            if wparam & 0xFFFF != 0 && unsafe { IsIconic(hwnd) } == 0 {
+                sync_sheet();
+            }
+            r
         }
         WM_SETFOCUS => {
             if let Some(host) = current().and_then(|b| b.host()) {
