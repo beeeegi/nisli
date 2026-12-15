@@ -424,7 +424,10 @@ fn measure() {
         CPU.with(|c| c.set((spent.saturating_sub(before) as f32 / wall * 100.0).clamp(0.0, 100.0)));
     }
     if MEMORY.with(|m| m.replace(mb)) != mb {
-        refresh_all();
+        for hwnd in windows().into_iter().filter(|h| unsafe { IsIconic(*h) } == 0) {
+            let _scope = enter(hwnd);
+            strip::refresh();
+        }
     }
     let limit = store::limit();
     if limit > 0 && mb > limit {
