@@ -21,16 +21,7 @@ nisli means mist in georgian. it's chromium underneath (so sites just work) with
 
 i used opera gx for years. it's great until you look at task manager. so i built the browser i actually wanted:
 
-|                         | nisli | opera gx | chrome |
-| ----------------------- | :---: | :------: | :----: |
-| sleeps tabs you forgot  |  yes  |    yes   |   meh  |
-| one key does everything |  ctrl+k  |    no    |   no   |
-| devtools that catch and edit requests | built in | no | no |
-| per-tab proxy (burp, zap, tor) | yes | no | no |
-| ram / cpu / network limits | yes | yes | no |
-| ads blocked             |  yes  |    yes   |   no   |
-| telemetry               |  none |   some   |  lots  |
-| news feed, gx corner, crypto wallet | no | yes | no |
+<img src="brand/readme/compare.svg" width="100%" alt="feature comparison: nisli, opera gx and chrome">
 
 ## ctrl+k
 
