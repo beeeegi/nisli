@@ -3255,7 +3255,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
         }
         WM_CHAR => {
-            if let Some(c) = char::from_u32(wparam as u32).filter(|c| !c.is_control()) {
+            if let Some(c) = overlay::char_of(wparam).filter(|c| !c.is_control()) {
                 overlay::open_with(&c.to_string());
             }
             0
