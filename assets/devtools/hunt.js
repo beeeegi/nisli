@@ -19,80 +19,85 @@
     const doc = D.mainDoc && D.mainDoc();
     X.running = true;
     D.soon('xray');
-    const list = [];
-    const add = (cat, s, title, detail, why) => list.push({ cat, sev: s, title, detail, why });
-    const r = await CDP.try('Runtime.evaluate', { expression: MARKUP, returnByValue: true });
-    const mk = r && r.result ? r.result.value || {} : {};
-    const url = st.target.url;
-    const https = /^https:/.test(url);
-    const hd = doc ? doc.rawRs || doc.rs || {} : null;
-    if (!https && /^http:/.test(url)) add('TLS', 'h', 'This page is not using HTTPS', url, 'Anyone on the same network can read and change everything on it, including passwords.');
-    if (!hd) add('Headers', 'i', 'Reload the page to check its headers', 'Headers are read from the page load, which happened before DevTools opened.', 'X-ray needs the original response of the page.');
-    if (hd) {
-      const csp = hd['content-security-policy'] || (mk.metaCsp && mk.metaCsp[0]) || '';
-      if (!csp) add('CSP', 'm', 'No Content-Security-Policy', 'The page sets no CSP header', 'Without a CSP, any HTML injection can load and run any script.');
-      else {
-        const dir = n => (csp.match(new RegExp(`(?:^|;)\\s*${n}\\s+([^;]*)`, 'i')) || [])[1];
-        const scr = dir('script-src') || dir('default-src') || '';
-        const strict = /'nonce-|'sha(256|384|512)-|'strict-dynamic'/.test(scr);
-        if (/'unsafe-inline'/.test(scr) && !strict) add('CSP', 'h', "CSP allows 'unsafe-inline' scripts", `script-src ${scr}`, 'Injected inline scripts will run, so one HTML injection becomes script execution.');
-        if (/'unsafe-eval'/.test(scr)) add('CSP', 'm', "CSP allows 'unsafe-eval'", `script-src ${scr}`, 'eval() and new Function() stay available to attackers.');
-        if (/(^|\s)(\*|https?:|data:)(\s|$)/.test(scr)) add('CSP', 'm', 'CSP allows scripts from almost anywhere', `script-src ${scr}`, 'A wildcard or bare scheme lets attackers host their own script somewhere allowed.');
-        if (!dir('object-src') && !/default-src\s+'none'/.test(csp)) add('CSP', 'l', 'CSP has no object-src', csp.slice(0, 160), "Plugins can still load; set object-src 'none'.");
-        if (!dir('base-uri')) add('CSP', 'l', 'CSP has no base-uri', '', 'An injected <base> tag can redirect relative script URLs.');
+    try {
+      const list = [];
+      const add = (cat, s, title, detail, why) => list.push({ cat, sev: s, title, detail, why });
+      const r = await CDP.try('Runtime.evaluate', { expression: MARKUP, returnByValue: true });
+      const mk = r && r.result ? r.result.value || {} : {};
+      const url = st.target.url;
+      const https = /^https:/.test(url);
+      const hd = doc ? doc.rawRs || doc.rs || {} : null;
+      if (!https && /^http:/.test(url)) add('TLS', 'h', 'This page is not using HTTPS', url, 'Anyone on the same network can read and change everything on it, including passwords.');
+      if (!hd) add('Headers', 'i', 'Reload the page to check its headers', 'Headers are read from the page load, which happened before DevTools opened.', 'X-ray needs the original response of the page.');
+      if (hd) {
+        const csp = hd['content-security-policy'] || (mk.metaCsp && mk.metaCsp[0]) || '';
+        if (!csp) add('CSP', 'm', 'No Content-Security-Policy', 'The page sets no CSP header', 'Without a CSP, any HTML injection can load and run any script.');
+        else {
+          const dir = n => (csp.match(new RegExp(`(?:^|;)\\s*${n}\\s+([^;]*)`, 'i')) || [])[1];
+          const scr = dir('script-src') || dir('default-src') || '';
+          const strict = /'nonce-|'sha(256|384|512)-|'strict-dynamic'/.test(scr);
+          if (/'unsafe-inline'/.test(scr) && !strict) add('CSP', 'h', "CSP allows 'unsafe-inline' scripts", `script-src ${scr}`, 'Injected inline scripts will run, so one HTML injection becomes script execution.');
+          if (/'unsafe-eval'/.test(scr)) add('CSP', 'm', "CSP allows 'unsafe-eval'", `script-src ${scr}`, 'eval() and new Function() stay available to attackers.');
+          if (/(^|\s)(\*|https?:|data:)(\s|$)/.test(scr)) add('CSP', 'm', 'CSP allows scripts from almost anywhere', `script-src ${scr}`, 'A wildcard or bare scheme lets attackers host their own script somewhere allowed.');
+          if (!dir('object-src') && !/default-src\s+'none'/.test(csp)) add('CSP', 'l', 'CSP has no object-src', csp.slice(0, 160), "Plugins can still load; set object-src 'none'.");
+          if (!dir('base-uri')) add('CSP', 'l', 'CSP has no base-uri', '', 'An injected <base> tag can redirect relative script URLs.');
+        }
+        const hsts = hd['strict-transport-security'];
+        if (https && !hsts) add('Headers', 'm', 'No Strict-Transport-Security', 'HSTS header missing', 'Browsers may be tricked into plain HTTP on the first visit.');
+        else if (hsts && Number((hsts.match(/max-age=(\d+)/) || [])[1] || 0) < 15552000) add('Headers', 'l', 'HSTS max-age is short', hsts, 'Less than 180 days gives a smaller protection window.');
+        if (!hd['x-frame-options'] && !/frame-ancestors/i.test(csp)) add('Headers', 'm', 'Page can be framed by any site', 'No X-Frame-Options or frame-ancestors', 'Clickjacking: another site can overlay this page and steer clicks.');
+        if ((hd['x-content-type-options'] || '').toLowerCase() !== 'nosniff') add('Headers', 'l', 'No X-Content-Type-Options: nosniff', '', 'Browsers may guess content types and run files as scripts.');
+        if (!hd['referrer-policy']) add('Headers', 'l', 'No Referrer-Policy', '', 'Full URLs (with tokens in them) can leak to other sites.');
+        const banner = ['server', 'x-powered-by', 'x-aspnet-version', 'x-aspnetmvc-version', 'x-generator'].filter(k => hd[k] && /\d/.test(hd[k])).map(k => `${k}: ${hd[k]}`);
+        if (banner.length) add('Headers', 'l', 'Server software and version disclosed', banner.join(' · '), 'Exact versions help attackers match known vulnerabilities.');
+        if (hd['access-control-allow-origin'] === '*' && /true/i.test(hd['access-control-allow-credentials'] || '')) add('CORS', 'h', 'CORS allows any origin with credentials', 'Access-Control-Allow-Origin: * and Allow-Credentials: true', 'Any site may read responses with the user’s cookies.');
       }
-      const hsts = hd['strict-transport-security'];
-      if (https && !hsts) add('Headers', 'm', 'No Strict-Transport-Security', 'HSTS header missing', 'Browsers may be tricked into plain HTTP on the first visit.');
-      else if (hsts && Number((hsts.match(/max-age=(\d+)/) || [])[1] || 0) < 15552000) add('Headers', 'l', 'HSTS max-age is short', hsts, 'Less than 180 days gives a smaller protection window.');
-      if (!hd['x-frame-options'] && !/frame-ancestors/i.test(csp)) add('Headers', 'm', 'Page can be framed by any site', 'No X-Frame-Options or frame-ancestors', 'Clickjacking: another site can overlay this page and steer clicks.');
-      if ((hd['x-content-type-options'] || '').toLowerCase() !== 'nosniff') add('Headers', 'l', 'No X-Content-Type-Options: nosniff', '', 'Browsers may guess content types and run files as scripts.');
-      if (!hd['referrer-policy']) add('Headers', 'l', 'No Referrer-Policy', '', 'Full URLs (with tokens in them) can leak to other sites.');
-      const banner = ['server', 'x-powered-by', 'x-aspnet-version', 'x-aspnetmvc-version', 'x-generator'].filter(k => hd[k] && /\d/.test(hd[k])).map(k => `${k}: ${hd[k]}`);
-      if (banner.length) add('Headers', 'l', 'Server software and version disclosed', banner.join(' · '), 'Exact versions help attackers match known vulnerabilities.');
-      if (hd['access-control-allow-origin'] === '*' && /true/i.test(hd['access-control-allow-credentials'] || '')) add('CORS', 'h', 'CORS allows any origin with credentials', 'Access-Control-Allow-Origin: * and Allow-Credentials: true', 'Any site may read responses with the user’s cookies.');
-    }
-    for (const e of D.reqs ? D.reqs() : []) {
-      const o = (e.rq && (e.rq.origin || '')) || '';
-      const ac = (e.rawRs || e.rs || {})['access-control-allow-origin'];
-      if (ac && o && ac === o && D.hostOf(o) !== D.hostOf(e.url) && /true/i.test((e.rawRs || e.rs || {})['access-control-allow-credentials'] || '')) {
-        add('CORS', 'm', 'API reflects the Origin with credentials', `${e.host}: Access-Control-Allow-Origin: ${ac}`, 'If any origin is reflected, every site can read this API as the logged-in user.');
-        break;
+      for (const e of D.reqs ? D.reqs() : []) {
+        const o = (e.rq && (e.rq.origin || '')) || '';
+        const ac = (e.rawRs || e.rs || {})['access-control-allow-origin'];
+        if (ac && o && ac === o && D.hostOf(o) !== D.hostOf(e.url) && /true/i.test((e.rawRs || e.rs || {})['access-control-allow-credentials'] || '')) {
+          add('CORS', 'm', 'API reflects the Origin with credentials', `${e.host}: Access-Control-Allow-Origin: ${ac}`, 'If any origin is reflected, every site can read this API as the logged-in user.');
+          break;
+        }
       }
+      if (https) {
+        const mixed = (D.reqs ? D.reqs() : []).filter(e => /^http:/.test(e.url));
+        const active = mixed.filter(e => /js|css|xhr|doc/.test(e.kind));
+        if (active.length) add('Mixed', 'h', 'Scripts or data loaded over plain HTTP', active.slice(0, 3).map(e => e.url).join('\n'), 'They can be read or swapped by anyone on the network.');
+        else if (mixed.length) add('Mixed', 'm', 'Images or media loaded over plain HTTP', mixed.slice(0, 3).map(e => e.url).join('\n'), 'They leak what the user views and can be swapped.');
+      }
+      const sec = doc && doc.sec;
+      if (sec) {
+        const days = Math.round((sec.validTo * 1000 - Date.now()) / 86400000);
+        if (/TLS 1\.[01]\b/.test(sec.protocol)) add('TLS', 'h', `Old ${sec.protocol}`, sec.cipher, 'TLS 1.0 and 1.1 are broken and deprecated.');
+        else add('TLS', days < 14 ? 'm' : 'l', `${sec.protocol}, certificate valid ${days} more days`, `${sec.cipher} · ${sec.issuer}`, days < 14 ? 'The certificate expires very soon.' : 'Healthy connection.');
+      }
+      const ck = D.cookies ? await D.cookies() : [];
+      const host = D.hostOf(url).replace(/^www\./, '');
+      ck.filter(c => c.domain.replace(/^\./, '').endsWith(host) || host.endsWith(c.domain.replace(/^\./, ''))).forEach(c => {
+        const sess = /sess|sid|auth|token|jwt|login|remember|csrf/i.test(c.name);
+        if (sess && !c.httpOnly) add('Cookies', 'm', `${c.name} cookie is readable by scripts`, `${c.name} · no HttpOnly`, 'An XSS payload can steal it.');
+        if (https && !c.secure) add('Cookies', sess ? 'm' : 'l', `${c.name} cookie can travel over HTTP`, `${c.name} · no Secure`, 'It may be sent unencrypted.');
+        if (c.sameSite === 'None' && !c.secure) add('Cookies', 'm', `${c.name} has SameSite=None without Secure`, c.name, 'Browsers reject or downgrade it, and it rides on cross-site requests.');
+      });
+      if (mk.formsHttp && mk.formsHttp.length) add('Markup', 'h', 'Form submits over plain HTTP', mk.formsHttp.join('\n'), 'Whatever is typed is sent unencrypted.');
+      if (mk.pwOnHttp) add('Markup', 'h', 'Password field on an HTTP page', url, 'Passwords typed here travel unencrypted.');
+      if (mk.inline) add('Markup', 'l', `${mk.inline} inline event handlers`, 'onclick=, onerror=, …', "They force 'unsafe-inline' in a CSP and make XSS easier.");
+      if (mk.jsLinks) add('Markup', 'l', `${mk.jsLinks} javascript: links`, '', 'They need unsafe-inline and are a common XSS sink.');
+      if (mk.noSri && mk.noSri.length) add('Markup', 'l', `${mk.noSri.length} third-party scripts without integrity`, mk.noSri.join('\n'), 'If that CDN is compromised, the code runs here unchecked.');
+      if (mk.iframes && mk.iframes.length) add('Markup', 'l', `${mk.iframes.length} iframes without sandbox`, mk.iframes.join('\n'), 'Framed content keeps full powers.');
+      if (mk.blank) add('Markup', 'i', `${mk.blank} links open new tabs without rel=noopener`, '', 'Modern browsers default to noopener, older ones let the new page reach back.');
+      const pts = list.reduce((a, f) => a + (f.sev === 'h' ? 22 : f.sev === 'm' ? 9 : f.sev === 'l' ? 3 : 0), 0);
+      X.score = Math.max(5, 100 - pts);
+      X.grade = X.score >= 90 ? 'A' : X.score >= 75 ? 'B' : X.score >= 60 ? 'C' : X.score >= 40 ? 'D' : 'F';
+      X.list = list.sort((a, b) => 'hmli'.indexOf(a.sev) - 'hmli'.indexOf(b.sev));
+      X.url = url;
+      X.anim = true;
+    } catch (e) {
+      Object.assign(X, { list: [{ cat: 'Markup', sev: 'i', title: 'Scan failed', detail: e.message, why: '' }], url: st.target.url, score: 0, grade: '' });
+    } finally {
+      X.running = false;
     }
-    if (https) {
-      const mixed = (D.reqs ? D.reqs() : []).filter(e => /^http:/.test(e.url));
-      const active = mixed.filter(e => /js|css|xhr|doc/.test(e.kind));
-      if (active.length) add('Mixed', 'h', 'Scripts or data loaded over plain HTTP', active.slice(0, 3).map(e => e.url).join('\n'), 'They can be read or swapped by anyone on the network.');
-      else if (mixed.length) add('Mixed', 'm', 'Images or media loaded over plain HTTP', mixed.slice(0, 3).map(e => e.url).join('\n'), 'They leak what the user views and can be swapped.');
-    }
-    const sec = doc && doc.sec;
-    if (sec) {
-      const days = Math.round((sec.validTo * 1000 - Date.now()) / 86400000);
-      if (/TLS 1\.[01]\b/.test(sec.protocol)) add('TLS', 'h', `Old ${sec.protocol}`, sec.cipher, 'TLS 1.0 and 1.1 are broken and deprecated.');
-      else add('TLS', days < 14 ? 'm' : 'l', `${sec.protocol}, certificate valid ${days} more days`, `${sec.cipher} · ${sec.issuer}`, days < 14 ? 'The certificate expires very soon.' : 'Healthy connection.');
-    }
-    const ck = D.cookies ? await D.cookies() : [];
-    const host = D.hostOf(url).replace(/^www\./, '');
-    ck.filter(c => c.domain.replace(/^\./, '').endsWith(host) || host.endsWith(c.domain.replace(/^\./, ''))).forEach(c => {
-      const sess = /sess|sid|auth|token|jwt|login|remember|csrf/i.test(c.name);
-      if (sess && !c.httpOnly) add('Cookies', 'm', `${c.name} cookie is readable by scripts`, `${c.name} · no HttpOnly`, 'An XSS payload can steal it.');
-      if (https && !c.secure) add('Cookies', sess ? 'm' : 'l', `${c.name} cookie can travel over HTTP`, `${c.name} · no Secure`, 'It may be sent unencrypted.');
-      if (c.sameSite === 'None' && !c.secure) add('Cookies', 'm', `${c.name} has SameSite=None without Secure`, c.name, 'Browsers reject or downgrade it, and it rides on cross-site requests.');
-    });
-    if (mk.formsHttp && mk.formsHttp.length) add('Markup', 'h', 'Form submits over plain HTTP', mk.formsHttp.join('\n'), 'Whatever is typed is sent unencrypted.');
-    if (mk.pwOnHttp) add('Markup', 'h', 'Password field on an HTTP page', url, 'Passwords typed here travel unencrypted.');
-    if (mk.inline) add('Markup', 'l', `${mk.inline} inline event handlers`, 'onclick=, onerror=, …', "They force 'unsafe-inline' in a CSP and make XSS easier.");
-    if (mk.jsLinks) add('Markup', 'l', `${mk.jsLinks} javascript: links`, '', 'They need unsafe-inline and are a common XSS sink.');
-    if (mk.noSri && mk.noSri.length) add('Markup', 'l', `${mk.noSri.length} third-party scripts without integrity`, mk.noSri.join('\n'), 'If that CDN is compromised, the code runs here unchecked.');
-    if (mk.iframes && mk.iframes.length) add('Markup', 'l', `${mk.iframes.length} iframes without sandbox`, mk.iframes.join('\n'), 'Framed content keeps full powers.');
-    if (mk.blank) add('Markup', 'i', `${mk.blank} links open new tabs without rel=noopener`, '', 'Modern browsers default to noopener, older ones let the new page reach back.');
-    const pts = list.reduce((a, f) => a + (f.sev === 'h' ? 22 : f.sev === 'm' ? 9 : f.sev === 'l' ? 3 : 0), 0);
-    X.score = Math.max(5, 100 - pts);
-    X.grade = X.score >= 90 ? 'A' : X.score >= 75 ? 'B' : X.score >= 60 ? 'C' : X.score >= 40 ? 'D' : 'F';
-    X.list = list.sort((a, b) => 'hmli'.indexOf(a.sev) - 'hmli'.indexOf(b.sev));
-    X.url = url;
-    X.running = false;
-    X.anim = true;
     D.soon('xray');
     D.chrome();
   }
@@ -174,29 +179,33 @@
         }
       }
     };
-    const files = D.allScripts ? D.allScripts() : [];
-    const bodies = (D.reqs ? D.reqs() : []).filter(e => e.kind === 'xhr' && e.done && !e.failed && e.size < 2000000).slice(-60);
-    SEC.total = files.length + bodies.length + 3;
-    SEC.done = 0;
-    D.soon('secrets');
-    for (const f of files) {
-      const t = await D.sourceText(f);
-      look(t, (f.url.split('?')[0].split('/').pop() || f.url) , f.url);
-      SEC.done++;
+    try {
+      const files = D.allScripts ? D.allScripts() : [];
+      const bodies = (D.reqs ? D.reqs() : []).filter(e => e.kind === 'xhr' && e.done && !e.failed && e.size < 2000000).slice(-60);
+      SEC.total = files.length + bodies.length + 3;
+      SEC.done = 0;
       D.soon('secrets');
+      for (const f of files) {
+        const t = await D.sourceText(f);
+        look(t, (f.url.split('?')[0].split('/').pop() || f.url) , f.url);
+        SEC.done++;
+        D.soon('secrets');
+      }
+      for (const e of bodies) {
+        const b = await D.bodyOf(e);
+        if (b && !b.none) look(b.b64 ? '' : b.text, `response of ${e.path.split('?')[0]}`, null);
+        SEC.done++;
+      }
+      for (const which of ['local', 'session']) {
+        const items = D.storageItems ? await D.storageItems(which) : [];
+        for (const [k, v] of items || []) look(`${k}="${v}"`, `${which}Storage.${k}`, null);
+        SEC.done++;
+      }
+      const ck = D.cookies ? await D.cookies() : [];
+      ck.forEach(c => look(c.value, `cookie ${c.name}`, null));
+    } catch (e) {
+      console.error(e);
     }
-    for (const e of bodies) {
-      const b = await D.bodyOf(e);
-      if (b && !b.none) look(b.b64 ? '' : b.text, `response of ${e.path.split('?')[0]}`, null);
-      SEC.done++;
-    }
-    for (const which of ['local', 'session']) {
-      const items = D.storageItems ? await D.storageItems(which) : [];
-      for (const [k, v] of items || []) look(`${k}="${v}"`, `${which}Storage.${k}`, null);
-      SEC.done++;
-    }
-    const ck = D.cookies ? await D.cookies() : [];
-    ck.forEach(c => look(c.value, `cookie ${c.name}`, null));
     SEC.list = [...found.values()].sort((a, b) => 'hml'.indexOf(a.sev) - 'hml'.indexOf(b.sev));
     SEC.running = false;
     D.soon('secrets');
@@ -356,13 +365,14 @@
         page = new URL(st.target.url).origin;
       } catch {}
       const flag = x.o && x.o !== page && x.o !== 'null' ? `from another origin (${x.o})` : '';
-      TAP.frames.push({ id: ++TAP.seq, dir: 'in', ch: 'pm', at: Date.now(), data: x.d == null ? '' : x.d, kind: x.k, from: x.o, src: x.src, flag });
+      TAP.frames.push({ id: ++TAP.seq, dir: 'in', ch: 'pm', at: Date.now(), data: String(x.d ?? ''), kind: x.k, from: String(x.o ?? ''), src: String(x.src ?? ''), flag });
       if (TAP.frames.length > 800) TAP.frames.shift();
       D.soon('tap');
     }
     if (p.name === '__nisliSink') {
-      const raw = SK.canary && x.v.includes(SK.canary) && /<img|onerror=|"'>/.test(x.v);
-      SK.list.unshift({ id: ++SK.seq, sink: x.sink, v: x.v, st: x.st, at: Date.now(), canary: SK.canary && x.v.includes(SK.canary) ? (raw ? 'raw' : 'text') : '' });
+      const v = String(x.v ?? '');
+      const raw = SK.canary && v.includes(SK.canary) && /<img|onerror=|"'>/.test(v);
+      SK.list.unshift({ id: ++SK.seq, sink: String(x.sink ?? ''), v, st: String(x.st ?? ''), at: Date.now(), canary: SK.canary && v.includes(SK.canary) ? (raw ? 'raw' : 'text') : '' });
       if (SK.list.length > 400) SK.list.pop();
       D.soon('sinks');
       if (raw) D.chrome();
