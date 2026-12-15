@@ -873,11 +873,11 @@ wrap_permission_handler! {
                 Some(true) => callback.cont(PermissionRequestResult::ACCEPT),
                 Some(false) => callback.cont(PermissionRequestResult::DENY),
                 None => {
-                    if let Some((old, _)) = ASKING.with(|a| a.borrow_mut().replace((callback.clone(), host.clone()))) {
-                        old.cont(PermissionRequestResult::DISMISS);
-                    }
                     let _scope = browser.and_then(|b| shell::scope_of(b.identifier()));
                     overlay::offer(&format!("Let {host} send you notifications?"), "Allow", Cmd::AllowNotify);
+                    if let Some((old, _)) = ASKING.with(|a| a.borrow_mut().replace((callback.clone(), host))) {
+                        old.cont(PermissionRequestResult::DISMISS);
+                    }
                 }
             }
             1
