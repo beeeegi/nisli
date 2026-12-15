@@ -4,7 +4,7 @@ use crate::lucide;
 use crate::paint::{self, DIM, FAINT, INK, Label, Picture, Quad, Scene, Slot, tone, warm, white};
 use crate::{overlay, shell, store, tip};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -111,6 +111,7 @@ struct Strip {
 
 thread_local! {
     static STRIPS: RefCell<HashMap<isize, Strip>> = RefCell::new(HashMap::new());
+    static MISSED: RefCell<HashSet<u64>> = RefCell::new(HashSet::new());
 }
 
 fn st<R>(f: impl FnOnce(&mut Strip) -> R) -> R {
@@ -331,6 +332,12 @@ pub fn ico(scene: &mut Scene, name: &str, cx: f32, cy: f32, size: f32, color: [u
     scene.pictures.push(Picture { key: lucide::key(name), rect: [(cx - s / 2.0).round(), (cy - s / 2.0).round(), s, s], slot, side, tint: color });
 }
 
+fn load(key: u64) {
+    if !MISSED.with(|m| m.borrow().contains(&key)) && !store::load_icon(key) {
+        MISSED.with(|m| m.borrow_mut().insert(key));
+    }
+}
+
 pub fn site(scene: &mut Scene, key: u64, name: &str, cx: f32, cy: f32, side: f32, slot: u32) {
     let s = side.round();
     let rect = [(cx - s / 2.0).round(), (cy - s / 2.0).round(), s, s];
@@ -544,7 +551,7 @@ pub fn rail_scene(view: &View, x0: f32, top: f32, bottom: f32, wide: bool, right
                     let kx = if flip { rect[0] + rect[2] - dent - fav_w } else { rect[0] + dent };
                     let host = store::host(&kid.url);
                     let key = store::host_key(&host);
-                    store::load_icon(key);
+                    load(key);
                     site(scene, key, &host, kx + fav_w / 2.0, y + row / 2.0, 16.0 * k, 0);
                     let space = (11.0 * k).round();
                     let (lx, lw, side) = if flip { (kx - space, kx - space - rect[0] - 6.0 * k, 4) } else { (kx + fav_w + space, rect[0] + rect[2] - 6.0 * k - (kx + fav_w + space), 0) };
@@ -560,7 +567,7 @@ pub fn rail_scene(view: &View, x0: f32, top: f32, bottom: f32, wide: bool, right
             back(scene, rect, false, hot);
             let host = store::host(&mark.url);
             let key = store::host_key(&host);
-            store::load_icon(key);
+            load(key);
             site(scene, key, &host, fx + fav_w / 2.0, y + row / 2.0, 16.0 * k, 0);
             text(scene, &store::label(mark), y, fx, fav_w, SOFT, false, 0, 0.0);
             zones.push(RailZone { hit: RailHit::Mark(i), rect, tip: if wide { mark.url.clone() } else { store::label(mark) } });
@@ -695,7 +702,7 @@ fn rail_row(b: &mut Build, view: &View, y0: f32) {
         } else {
             let host = store::host(&mark.url);
             let key = store::host_key(&host);
-            store::load_icon(key);
+            load(key);
             site(&mut b.scene, key, &host, fx + fav_w / 2.0, cy, 16.0 * k, 0);
         }
         b.scene.labels.push(Label { text: name, x: fx + fav_w + (7.0 * k).round(), y: cy, size: 13.5 * k, color: SOFT, width: tw, ..Default::default() });
@@ -758,7 +765,7 @@ fn home(b: &mut Build, view: &View, card: [f32; 4]) {
         });
         let host = store::host(&mark.url);
         let key = store::host_key(&host);
-        store::load_icon(key);
+        load(key);
         site(&mut b.scene, key, &host, disc[0] + side / 2.0, disc[1] + side / 2.0, 26.0 * k, 0);
         b.scene.labels.push(Label { text: store::label(mark), x: rect[0] + cell / 2.0, y: rect[1] + 74.0 * k + lift, size: 12.5 * k, color: if hover == Hit::Tile(i) { INK } else { SOFT }, width: cell - 10.0 * k, side: 3, ..Default::default() });
         b.zone(Hit::Tile(i), rect, &mark.url);
