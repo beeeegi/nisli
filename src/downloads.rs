@@ -101,8 +101,16 @@ pub fn busy() -> bool {
 }
 
 pub fn folder() -> String {
-    let home = std::env::var("USERPROFILE").unwrap_or_default();
-    format!("{home}\\Downloads")
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
+    use windows_sys::Win32::UI::Shell::{FOLDERID_Downloads, SHGetKnownFolderPath};
+    let mut path = std::ptr::null_mut();
+    let ok = unsafe { SHGetKnownFolderPath(&FOLDERID_Downloads, 0, std::ptr::null_mut(), &mut path) } == 0 && !path.is_null();
+    let found = ok.then(|| unsafe { String::from_utf16_lossy(std::slice::from_raw_parts(path, (0..).take_while(|&i| *path.add(i) != 0).count())) });
+    unsafe { CoTaskMemFree(path.cast()) };
+    found.unwrap_or_else(|| {
+        let home = std::env::var("USERPROFILE").unwrap_or_default();
+        format!("{home}\\Downloads")
+    })
 }
 
 pub fn free_path(name: &str) -> String {
