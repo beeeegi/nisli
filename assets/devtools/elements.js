@@ -733,7 +733,7 @@ ${parent && parent.nodeType === 1 && E.parentDisp && /flex|grid/.test(E.parentDi
   function editAttrs(row, id, focusName, adding) {
     const n = E.nodes.get(id);
     const txt = $('.txt', row);
-    const raw = attrs(n).map(([k, v]) => `${k}="${v.replace(/"/g, '&quot;')}"`).join(' ');
+    const raw = attrs(n).map(([k, v]) => `${k}="${v.replace(/[&"\r\n]/g, c => ({ '&': '&amp;', '"': '&quot;', '\r': '&#13;', '\n': '&#10;' }[c]))}"`).join(' ');
     const value = adding ? raw + (raw ? ' ' : '') : raw;
     const at = focusName ? raw.indexOf(focusName + '="') : -1;
     const s = at + (focusName || '').length + 2;
@@ -748,8 +748,12 @@ ${parent && parent.nodeType === 1 && E.parentDisp && /flex|grid/.test(E.parentDi
         const x = tmp.content.firstElementChild;
         if (!x) return;
         const keep = new Set([...x.attributes].map(a => a.name));
-        for (const [k] of attrs(n)) if (!keep.has(k)) await CDP.try('DOM.removeAttribute', { nodeId: id, name: k });
-        for (const a of x.attributes) if (attr(n, a.name) !== a.value) await CDP.try('DOM.setAttributeValue', { nodeId: id, name: a.name, value: a.value });
+        const orig = new Map(attrs(n).map(([k]) => [k.toLowerCase(), k]));
+        for (const [k] of attrs(n)) if (!keep.has(k.toLowerCase())) await CDP.try('DOM.removeAttribute', { nodeId: id, name: k });
+        for (const a of x.attributes) {
+          const name = orig.get(a.name) || a.name;
+          if (attr(n, name) !== a.value) await CDP.try('DOM.setAttributeValue', { nodeId: id, name, value: a.value });
+        }
         await mark();
       },
     });
