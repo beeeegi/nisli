@@ -1573,6 +1573,9 @@ pub fn tear(index: usize, grab: f32, at: POINT) {
 }
 
 fn aim(moving: HWND, at: POINT) -> Option<(HWND, usize)> {
+    if SHELLS.with(|s| s.borrow().iter().any(|s| s.hwnd == moving && s.spaces.iter().any(|sp| !sp.tabs.is_empty()))) {
+        return None;
+    }
     let private = SHELLS.with(|s| s.borrow().iter().any(|s| s.hwnd == moving && s.private));
     let ours: Vec<HWND> = SHELLS.with(|s| s.borrow().iter().filter(|s| !s.closing && s.private == private).map(|s| s.hwnd).collect());
     let all: Vec<HWND> = SHELLS.with(|s| s.borrow().iter().map(|s| s.hwnd).collect());
