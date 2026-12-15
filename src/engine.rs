@@ -1247,6 +1247,7 @@ pub fn run(sandbox: *mut std::ffi::c_void) -> i32 {
         persist_session_cookies: 1,
         remote_debugging_port: port,
         background_color: 0xFF14161B,
+        log_severity: LogSeverity::ERROR,
         ..Default::default()
     };
 
