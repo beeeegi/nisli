@@ -263,7 +263,7 @@ fn tint_of(name: &str) -> [f32; 3] {
 pub fn slot_at(x: f32, _y: f32) -> usize {
     st(|s| {
         let pins = s.slots.iter().filter(|t| t.3).count();
-        s.slots.iter().find(|t| !t.3 && x < t.1 + t.2 / 2.0).map(|t| t.0).unwrap_or(s.slots.len()).max(pins)
+        s.slots.iter().find(|t| !t.3 && x < t.1 + t.2 / 2.0).map(|t| t.0).unwrap_or_else(|| s.slots.last().map_or(0, |t| t.0 + 1)).max(pins)
     })
 }
 
@@ -1029,8 +1029,9 @@ pub fn refresh() {
         }
         x += tw + gap;
     }
-    if view.mark.is_some_and(|m| m >= view.tabs.len()) {
-        b.scene.quads.push(Quad { rect: [x - gap / 2.0 - 1.5 * k, c1 - 13.0 * k, 3.0 * k, 26.0 * k], fill: tone(warm(), 1.0), radius: 1.5 * k, ..Default::default() });
+    let (shown, end) = slots.last().map_or((view.tabs.len(), x), |t| (t.0 + 1, t.1 + t.2 + gap));
+    if view.mark.is_some_and(|m| m >= shown) {
+        b.scene.quads.push(Quad { rect: [end - gap / 2.0 - 1.5 * k, c1 - 13.0 * k, 3.0 * k, 26.0 * k], fill: tone(warm(), 1.0), radius: 1.5 * k, ..Default::default() });
     }
     let x = if crowded { x.min(limit + gap).max(x0) } else { x };
     b.scene.slots.push(Slot { id: 999, x, w: new_w });
