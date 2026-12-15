@@ -101,7 +101,7 @@ tools\installer.ps1
 dist\nisli-setup-0.1.0.exe
 ```
 
-`/S` installs silently. your history, bookmarks and logins stay put on uninstall unless you tick delete data.
+`/S` installs silently. your history, bookmarks and logins stay put on uninstall unless you say yes when it asks about deleting data.
 
 ## contributing
 
