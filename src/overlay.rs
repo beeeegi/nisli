@@ -46,6 +46,7 @@ thread_local! {
     static HOLD: Cell<bool> = const { Cell::new(false) };
     static SOUGHT: RefCell<String> = const { RefCell::new(String::new()) };
     static NUDGE: Cell<bool> = const { Cell::new(false) };
+    static HIGH: Cell<u16> = const { Cell::new(0) };
 }
 
 pub fn relayout() {
@@ -857,6 +858,20 @@ fn point(lparam: LPARAM) -> (f32, f32) {
     ((lparam & 0xFFFF) as i16 as f32, ((lparam >> 16) & 0xFFFF) as i16 as f32)
 }
 
+pub fn char_of(wparam: WPARAM) -> Option<char> {
+    match wparam {
+        0xD800..=0xDBFF => {
+            HIGH.set(wparam as u16);
+            None
+        }
+        0xDC00..=0xDFFF => char::decode_utf16([HIGH.replace(0), wparam as u16]).next()?.ok(),
+        _ => {
+            HIGH.set(0);
+            char::from_u32(wparam as u32)
+        }
+    }
+}
+
 fn row_at(lparam: LPARAM) -> Option<usize> {
     let (x, y) = point(lparam);
     MENU.with(|m| m.borrow().zones.iter().position(|r| x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]))
@@ -956,7 +971,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             0
         }
         WM_CHAR if sheet => {
-            if let Some(c) = char::from_u32(wparam as u32).filter(|c| !c.is_control()) {
+            if let Some(c) = char_of(wparam).filter(|c| !c.is_control()) {
                 panel::typed(c);
             }
             0
@@ -1079,7 +1094,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             0
         }
         WM_CHAR if bar => {
-            if let Some(c) = char::from_u32(wparam as u32).filter(|c| !c.is_control()) {
+            if let Some(c) = char_of(wparam).filter(|c| !c.is_control()) {
                 bar::typed(c);
             }
             0
