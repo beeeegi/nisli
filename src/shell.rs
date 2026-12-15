@@ -1910,6 +1910,16 @@ fn idle_limit() -> Duration {
 const PLAYING: &str = "(()=>{try{if(navigator.mediaSession&&navigator.mediaSession.playbackState==='playing')return true;return [...document.querySelectorAll('video,audio')].some(m=>!m.paused&&!m.ended&&m.readyState>2&&!m.muted&&m.volume>0)}catch(e){return false}})()";
 
 fn tick() {
+    if !crate::panel::exts_open() {
+        let steward = common(|c| {
+            c.ward = None;
+            c.ready = false;
+            c.steward.take()
+        });
+        if let Some(host) = steward.and_then(|b| b.host()) {
+            host.close_browser(1);
+        }
+    }
     let minutes = store::setting("space_minutes").and_then(|v| v.as_u64()).unwrap_or(30);
     let mut probe = Vec::new();
     if minutes > 0 {
