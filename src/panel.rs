@@ -477,6 +477,10 @@ pub fn active() -> bool {
     STATE.with(|s| s.borrow().kind.is_some()) && owned()
 }
 
+pub fn exts_open() -> bool {
+    STATE.with(|s| s.borrow().kind) == Some(Kind::Exts)
+}
+
 fn owned() -> bool {
     STATE.with(|s| s.borrow().owner) == shell::window()
 }
