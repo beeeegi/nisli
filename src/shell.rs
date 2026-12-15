@@ -3345,6 +3345,9 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             0
         }
         WM_CLOSE => {
+            if with(|s| s.closing) == Some(true) {
+                return 0;
+            }
             crate::devtools::close(hwnd);
             close_panels();
             let last = windows().len() <= 1;
