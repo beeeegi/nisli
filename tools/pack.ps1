@@ -16,7 +16,7 @@ foreach ($f in $files) {
 Copy-Item -Recurse (Join-Path $bin 'locales') (Join-Path $stage 'locales')
 $zip = Join-Path $Out "nisli-$version.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
-& tar.exe -a -cf $zip -C $stage .
+& (Join-Path $env:SystemRoot 'System32\tar.exe') -a -cf $zip -C $stage .
 if ($LASTEXITCODE -ne 0) { throw 'zip failed' }
 $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
 $link = if ($Url) { $Url.TrimEnd('/') + "/nisli-$version.zip" } else { "nisli-$version.zip" }

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 398" width="640" height="398"><style>text{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;fill:#8b949e}.t{font-size:15px;font-weight:600}.l{font-size:13px}.h{font-size:13px;font-weight:600}.f{font-size:11px}.n{fill:#f2c987}</style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 462" width="640" height="462"><style>text{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;fill:#8b949e}.t{font-size:15px;font-weight:600}.l{font-size:13px}.h{font-size:13px;font-weight:600}.f{font-size:11px}.n{fill:#f2c987}</style>
 <text x="20" y="22" class="t">what you get, side by side</text>
-<rect x="386" y="34" width="76" height="322" rx="8" fill="#f2c987" fill-opacity="0.13"/>
+<rect x="386" y="34" width="76" height="386" rx="8" fill="#f2c987" fill-opacity="0.13"/>
 <text x="424" y="56" text-anchor="middle" class="h n">nisli</text>
 <text x="506" y="56" text-anchor="middle" class="h">opera gx</text>
 <text x="588" y="56" text-anchor="middle" class="h">chrome</text>
@@ -14,39 +14,49 @@
 <path d="M501 110 h10" stroke="#6e7681" stroke-width="2.4" stroke-linecap="round"/>
 <path d="M583 110 h10" stroke="#6e7681" stroke-width="2.4" stroke-linecap="round"/>
 <path d="M20 126 H620" stroke="#8b949e" stroke-opacity="0.18"/>
-<text x="20" y="146" class="l">devtools that catch and edit requests</text>
+<text x="20" y="146" class="l">search the text of pages you read, offline</text>
 <circle cx="424" cy="142" r="9" fill="#f2c987"/><path d="M420 142 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M501 142 h10" stroke="#6e7681" stroke-width="2.4" stroke-linecap="round"/>
 <path d="M583 142 h10" stroke="#6e7681" stroke-width="2.4" stroke-linecap="round"/>
 <path d="M20 158 H620" stroke="#8b949e" stroke-opacity="0.18"/>
-<text x="20" y="178" class="l">per-tab proxy (burp, zap, tor)</text>
+<text x="20" y="178" class="l">devtools that catch and edit requests</text>
 <circle cx="424" cy="174" r="9" fill="#f2c987"/><path d="M420 174 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M501 174 h10" stroke="#6e7681" stroke-width="2.4" stroke-linecap="round"/>
 <path d="M583 174 h10" stroke="#6e7681" stroke-width="2.4" stroke-linecap="round"/>
 <path d="M20 190 H620" stroke="#8b949e" stroke-opacity="0.18"/>
-<text x="20" y="210" class="l">ram / cpu / network limits</text>
+<text x="20" y="210" class="l">per-tab proxy (burp, zap, tor)</text>
 <circle cx="424" cy="206" r="9" fill="#f2c987"/><path d="M420 206 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="506" cy="206" r="9" fill="#8b949e"/><path d="M502 206 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M501 206 h10" stroke="#6e7681" stroke-width="2.4" stroke-linecap="round"/>
 <path d="M583 206 h10" stroke="#6e7681" stroke-width="2.4" stroke-linecap="round"/>
 <path d="M20 222 H620" stroke="#8b949e" stroke-opacity="0.18"/>
-<text x="20" y="242" class="l">ads blocked out of the box</text>
+<text x="20" y="242" class="l">ram / cpu / network limits</text>
 <circle cx="424" cy="238" r="9" fill="#f2c987"/><path d="M420 238 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="506" cy="238" r="9" fill="#8b949e"/><path d="M502 238 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M583 238 h10" stroke="#6e7681" stroke-width="2.4" stroke-linecap="round"/>
 <path d="M20 254 H620" stroke="#8b949e" stroke-opacity="0.18"/>
-<text x="20" y="274" class="l">no telemetry</text>
+<text x="20" y="274" class="l">ads blocked out of the box</text>
 <circle cx="424" cy="270" r="9" fill="#f2c987"/><path d="M420 270 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="506" cy="270" r="8" fill="none" stroke="#8b949e" stroke-width="2"/><path d="M506 262 a8 8 0 0 0 0 16z" fill="#8b949e"/>
+<circle cx="506" cy="270" r="9" fill="#8b949e"/><path d="M502 270 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M583 270 h10" stroke="#6e7681" stroke-width="2.4" stroke-linecap="round"/>
 <path d="M20 286 H620" stroke="#8b949e" stroke-opacity="0.18"/>
-<text x="20" y="306" class="l">no news feed, gx corner or wallet</text>
+<text x="20" y="306" class="l">no telemetry</text>
 <circle cx="424" cy="302" r="9" fill="#f2c987"/><path d="M420 302 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M501 302 h10" stroke="#6e7681" stroke-width="2.4" stroke-linecap="round"/>
-<circle cx="588" cy="302" r="9" fill="#8b949e"/><path d="M584 302 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="506" cy="302" r="8" fill="none" stroke="#8b949e" stroke-width="2"/><path d="M506 294 a8 8 0 0 0 0 16z" fill="#8b949e"/>
+<path d="M583 302 h10" stroke="#6e7681" stroke-width="2.4" stroke-linecap="round"/>
 <path d="M20 318 H620" stroke="#8b949e" stroke-opacity="0.18"/>
-<text x="20" y="338" class="l">plays h.264 streaming sites</text>
-<circle cx="424" cy="334" r="8" fill="none" stroke="#f2c987" stroke-width="2"/><path d="M424 326 a8 8 0 0 0 0 16z" fill="#f2c987"/>
-<circle cx="506" cy="334" r="9" fill="#8b949e"/><path d="M502 334 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="20" y="338" class="l">no news feed, gx corner or wallet</text>
+<circle cx="424" cy="334" r="9" fill="#f2c987"/><path d="M420 334 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M501 334 h10" stroke="#6e7681" stroke-width="2.4" stroke-linecap="round"/>
 <circle cx="588" cy="334" r="9" fill="#8b949e"/><path d="M584 334 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="20" y="380" class="f">filled = yes, half = partly (or not yet), dash = no. h.264 needs a self-built chromium, that build is next on the list.</text>
+<path d="M20 350 H620" stroke="#8b949e" stroke-opacity="0.18"/>
+<text x="20" y="370" class="l">imports history from other browsers</text>
+<circle cx="424" cy="366" r="9" fill="#f2c987"/><path d="M420 366 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="506" cy="366" r="9" fill="#8b949e"/><path d="M502 366 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="588" cy="366" r="9" fill="#8b949e"/><path d="M584 366 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M20 382 H620" stroke="#8b949e" stroke-opacity="0.18"/>
+<text x="20" y="402" class="l">plays h.264 streaming sites</text>
+<circle cx="424" cy="398" r="8" fill="none" stroke="#f2c987" stroke-width="2"/><path d="M424 390 a8 8 0 0 0 0 16z" fill="#f2c987"/>
+<circle cx="506" cy="398" r="9" fill="#8b949e"/><path d="M502 398 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="588" cy="398" r="9" fill="#8b949e"/><path d="M584 398 l3 3.2 l5.5 -6.4" fill="none" stroke="#161b22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="20" y="444" class="f">filled = yes, half = partly (or not yet), dash = no. h.264 needs a self-built chromium, that build is next on the list.</text>
 </svg>

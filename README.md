@@ -40,6 +40,10 @@ theme moss             change colours
 
 every shortcut can be rebound from the bar too.
 
+## rewind
+
+type a few words you remember from any page you read and the address bar finds it, even if you forgot the site. nisli saves the text of pages as you read them, only on your computer, in one file you can delete. it's off until you turn it on (ctrl+k, type rewind), and it skips private windows, password pages, mail and banks.
+
 ## devtools
 
 f12 opens nisli's own devtools, not chrome's. all the usual stuff is there (elements, console, sources, network, storage) plus the things i always wanted when poking at a site:
@@ -71,6 +75,7 @@ split view puts two pages side by side, and workspaces keep work and everything 
 
 ## the rest
 
+- bring everything over from opera, chrome, edge, brave, vivaldi or firefox: bookmarks, history, extensions and passwords
 - password vault behind a pin
 - session restore, history, downloads
 - updates itself
@@ -93,7 +98,9 @@ target\release\nisli.exe
 
 ## installer
 
-grab `nisli-setup` from the [releases page](https://github.com/beeeegi/nisli/releases) and run it. one exe, no admin. it unpacks nisli into your user folder, adds start menu and desktop shortcuts, bundles the visual c++ runtime so a fresh windows needs nothing else, and shows up in settings > apps so it uninstalls cleanly.
+grab `nisli-setup` from the [releases page](https://github.com/beeeegi/nisli/releases) and run it. one exe, no admin, themed like the browser. it unpacks nisli into your user folder, adds start menu and desktop shortcuts, bundles the visual c++ runtime so a fresh windows needs nothing else, registers nisli so you can pick it as your default browser (settings > apps > default apps), and uninstalls cleanly from settings > apps.
+
+to build it yourself:
 
 ```
 tools\pack.ps1
