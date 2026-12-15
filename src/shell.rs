@@ -618,6 +618,21 @@ pub fn spawn_dev(url: &str, mut client: Client) -> Option<Browser> {
     browser
 }
 
+fn proxy_context(server: &str) -> Result<RequestContext, String> {
+    let ctx = request_context_create_context(Some(&RequestContextSettings::default()), None).ok_or("Could not start a separate session")?;
+    hush(&ctx);
+    let mut dict = dictionary_value_create().ok_or("Could not set the proxy")?;
+    dict.set_string(Some(&CefString::from("mode")), Some(&CefString::from("fixed_servers")));
+    dict.set_string(Some(&CefString::from("server")), Some(&CefString::from(server)));
+    let mut value = value_create().ok_or("Could not set the proxy")?;
+    value.set_dictionary(Some(&mut dict));
+    let mut why = CefString::from("");
+    if ctx.set_preference(Some(&CefString::from("proxy")), Some(&mut value), Some(&mut why)) == 0 {
+        return Err(format!("The proxy setting was refused: {why}"));
+    }
+    Ok(ctx)
+}
+
 pub fn proxy_tab(server: &str) -> Result<(), String> {
     let (url, old, private) = with(|s| s.tabs.get(s.active).map(|t| (t.url.clone(), t.browser.clone(), s.private))).flatten().ok_or("There is no tab to route")?;
     if url.is_empty() || url.starts_with("nisli:") {
@@ -626,18 +641,7 @@ pub fn proxy_tab(server: &str) -> Result<(), String> {
     let mut ctx = if server.is_empty() {
         if private { private_context() } else { None }
     } else {
-        let ctx = request_context_create_context(Some(&RequestContextSettings::default()), None).ok_or("Could not start a separate session")?;
-        hush(&ctx);
-        let mut dict = dictionary_value_create().ok_or("Could not set the proxy")?;
-        dict.set_string(Some(&CefString::from("mode")), Some(&CefString::from("fixed_servers")));
-        dict.set_string(Some(&CefString::from("server")), Some(&CefString::from(server)));
-        let mut value = value_create().ok_or("Could not set the proxy")?;
-        value.set_dictionary(Some(&mut dict));
-        let mut why = CefString::from("");
-        if ctx.set_preference(Some(&CefString::from("proxy")), Some(&mut value), Some(&mut why)) == 0 {
-            return Err(format!("The proxy setting was refused: {why}"));
-        }
-        Some(ctx)
+        Some(proxy_context(server)?)
     };
     let info = child_info();
     let mut client = engine::client();
@@ -812,7 +816,7 @@ fn finish_split(wake: Option<usize>) {
     if let Some(index) = wake {
         let url = with(|s| s.tabs.get(index).filter(|t| t.asleep).map(|t| t.url.clone())).flatten();
         if let Some(url) = url {
-            if let Some(browser) = spawn(&url) {
+            if let Some(browser) = revive(&url, index) {
                 with(|s| {
                     if let Some(t) = s.tabs.get_mut(index) {
                         t.browser = Some(browser);
@@ -1023,14 +1027,20 @@ pub fn child_info() -> WindowInfo {
 }
 
 fn spawn(url: &str) -> Option<Browser> {
-    spawn_in(url, with(|s| s.private).unwrap_or(false))
+    spawn_in(url, if with(|s| s.private).unwrap_or(false) { private_context() } else { None })
 }
 
-fn spawn_in(url: &str, private: bool) -> Option<Browser> {
+fn revive(url: &str, index: usize) -> Option<Browser> {
+    match with(|s| s.tabs.get(index).and_then(|t| t.proxy.clone())).flatten() {
+        Some(server) => spawn_in(url, Some(proxy_context(&server).ok()?)),
+        None => spawn(url),
+    }
+}
+
+fn spawn_in(url: &str, mut ctx: Option<RequestContext>) -> Option<Browser> {
     let info = child_info();
     let mut client = engine::client();
     MAKING.with(|m| m.set(true));
-    let mut ctx = if private { private_context() } else { None };
     let browser = browser_host_create_browser_sync(
         Some(&info),
         Some(&mut client),
@@ -1127,7 +1137,7 @@ pub fn navigate(url: &str) {
             focus_page();
         }
         Some(None) => {
-            let Some(browser) = spawn(url) else {
+            let Some(browser) = with(|s| s.active).and_then(|at| revive(url, at)) else {
                 return;
             };
             let at = with(|s| {
@@ -1135,9 +1145,13 @@ pub fn navigate(url: &str) {
                     if t.own() {
                         t.title.clear();
                     }
+                    if let Some(host) = browser.host().filter(|_| t.muted) {
+                        host.set_audio_muted(1);
+                    }
                     t.browser = Some(browser);
                     t.url = url.to_string();
                     t.loading = true;
+                    t.asleep = false;
                 }
                 s.active
             })
@@ -1726,7 +1740,7 @@ pub fn activate(index: usize) {
     })
     .flatten();
     if let Some(url) = wake {
-        if let Some(browser) = spawn(&url) {
+        if let Some(browser) = revive(&url, index) {
             with(|s| {
                 if let Some(t) = s.tabs.get_mut(index) {
                     if t.muted {
@@ -1951,7 +1965,7 @@ fn save_session() {
         let list: Vec<Value> = tabs
             .iter()
             .filter(|t| t.url.starts_with("http"))
-            .map(|t| json!({ "url": t.url, "title": t.title, "pinned": t.pinned }))
+            .map(|t| json!({ "url": t.url, "title": t.title, "pinned": t.pinned, "proxy": t.proxy }))
             .collect();
         let at = tabs.iter().take(active).filter(|t| t.url.starts_with("http")).count();
         json!({ "name": space.name, "icon": space.icon, "tilt": space.tilt, "tabs": list, "active": at })
@@ -1982,7 +1996,7 @@ struct Kept {
     name: String,
     icon: Option<String>,
     tilt: Option<f32>,
-    tabs: Vec<(String, String, bool)>,
+    tabs: Vec<(String, String, bool, Option<String>)>,
     active: usize,
 }
 
@@ -2012,6 +2026,7 @@ fn saved() -> Vec<Saved> {
                             t.get("url")?.as_str()?.to_string(),
                             t.get("title").and_then(Value::as_str).unwrap_or("").to_string(),
                             t.get("pinned").and_then(Value::as_bool).unwrap_or(false),
+                            t.get("proxy").and_then(Value::as_str).map(str::to_string),
                         ))
                     })
                     .collect()
@@ -2072,13 +2087,14 @@ pub fn start() -> bool {
                 let tabs: Vec<Tab> = kept
                     .tabs
                     .into_iter()
-                    .map(|(url, title, pinned)| {
+                    .map(|(url, title, pinned, proxy)| {
                         let mut tab = blank(fresh());
                         let cached = store::host_key(&store::host(&url));
                         tab.icon = if store::load_icon(cached) { cached } else { 0 };
                         tab.url = url;
                         tab.title = title;
                         tab.pinned = pinned;
+                        tab.proxy = proxy;
                         tab.asleep = true;
                         tab
                     })
@@ -2228,7 +2244,7 @@ fn preload_next(hwnd: HWND) {
     };
     let target = with(|s| s.tabs.iter().position(|t| t.id == id && t.asleep).map(|i| (i, s.tabs[i].url.clone()))).flatten();
     if let Some((index, url)) = target {
-        if let Some(browser) = spawn(&url) {
+        if let Some(browser) = revive(&url, index) {
             let child = handle(&browser);
             if !child.is_null() {
                 unsafe { ShowWindow(child, SW_HIDE) };
@@ -2840,7 +2856,7 @@ const SET: u32 = 880_002;
 pub fn exts_sync() {
     match common(|c| (c.steward.is_some(), c.ready)) {
         (false, _) => {
-            let Some(steward) = spawn_in("chrome://extensions/", false) else {
+            let Some(steward) = spawn_in("chrome://extensions/", None) else {
                 return;
             };
             unsafe { ShowWindow(handle(&steward), SW_HIDE) };
