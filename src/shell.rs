@@ -3350,6 +3350,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             });
             if !SHELLS.with(|s| s.borrow().iter().any(|s| s.private)) {
                 common(|c| c.ctx = None);
+                crate::downloads::forget_private();
             }
             if left.0 == 0 {
                 quit_message_loop();
