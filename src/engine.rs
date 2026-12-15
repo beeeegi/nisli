@@ -939,6 +939,10 @@ pub fn notify_dismiss() {
 
 pub fn notify_allow() {
     if let Some((callback, origin)) = ASKING.with(|a| a.borrow_mut().take()) {
+        if store::setting("notify").and_then(|v| v.as_bool()) == Some(false) {
+            callback.cont(PermissionRequestResult::DISMISS);
+            return overlay::toast("Site notifications are off in Settings, Look");
+        }
         let host = store::host(&origin);
         shell::notify_set(&host, true);
         shell::notify_answered(&origin);
