@@ -1824,7 +1824,7 @@ pub fn open_settings() {
 
 pub fn sleep(index: usize) {
     let gone = with(|s| {
-        if index == s.active {
+        if index == s.active || s.tabs.get(index).is_some_and(|t| s.other == Some(t.id)) {
             return None;
         }
         let t = s.tabs.get_mut(index)?;
@@ -1880,10 +1880,11 @@ fn tick() {
     let limit = idle_limit();
     let due = with(|s| {
         let active = s.active;
+        let other = s.other;
         let mut ask = Vec::new();
         let mut drop = Vec::new();
         for (i, t) in s.tabs.iter_mut().enumerate() {
-            if i == active || t.pinned || t.browser.is_none() || t.last.elapsed() < limit {
+            if i == active || other == Some(t.id) || t.pinned || t.browser.is_none() || t.last.elapsed() < limit {
                 continue;
             }
             match t.asked {
