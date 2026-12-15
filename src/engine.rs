@@ -167,6 +167,10 @@ wrap_client! {
         fn context_menu_handler(&self) -> Option<ContextMenuHandler> {
             Some(DevMenu::new())
         }
+
+        fn drag_handler(&self) -> Option<DragHandler> {
+            Some(DevDrag::new())
+        }
     }
 }
 
@@ -251,13 +255,15 @@ wrap_request_handler! {
         fn on_before_browse(
             &self,
             _browser: Option<&mut Browser>,
-            _frame: Option<&mut Frame>,
+            frame: Option<&mut Frame>,
             request: Option<&mut Request>,
             _user_gesture: ::std::os::raw::c_int,
             _is_redirect: ::std::os::raw::c_int,
         ) -> ::std::os::raw::c_int {
             let url = request.map(|r| CefString::from(&r.url()).to_string()).unwrap_or_default();
-            (!url.starts_with("file:") && !url.starts_with("about:")) as i32
+            let now = frame.map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
+            let away = !now.is_empty() && now != "about:blank" && now != url;
+            (away || (!url.starts_with("file:") && !url.starts_with("about:"))) as i32
         }
 
         fn on_open_urlfrom_tab(
@@ -289,6 +295,21 @@ wrap_context_menu_handler! {
                 callback.cancel();
             }
             1
+        }
+    }
+}
+
+wrap_drag_handler! {
+    struct DevDrag;
+
+    impl DragHandler {
+        fn on_drag_enter(
+            &self,
+            _browser: Option<&mut Browser>,
+            drag_data: Option<&mut DragData>,
+            _mask: DragOperationsMask,
+        ) -> ::std::os::raw::c_int {
+            drag_data.is_some_and(|d| d.is_file() != 0 || d.is_link() != 0) as i32
         }
     }
 }
