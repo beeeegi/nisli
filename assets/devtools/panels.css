@@ -21,6 +21,7 @@
 
 .mono, .dv-code, .dv-raw { font-variation-settings: 'MONO' 1; }
 .dv-table td, .dv-tree { font-variation-settings: 'MONO' 1; }
+.dv-con .msg, .dv-raw, .dv-code, .code .tx, .dv-kv span, .dv-table td, .dec-step pre, .el-ev code { user-select: text; }
 
 /* ---- address-bar X-ray grade ---- */
 
