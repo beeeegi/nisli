@@ -345,7 +345,8 @@ pub fn passwords_from_file(path: &Path) {
     let col = |names: &[&str]| head.iter().position(|h| names.contains(&h.as_str()));
     let (url, user, pass, skip) = match (col(&["url", "login_uri", "website"]), col(&["username", "login_username", "user"]), col(&["password", "login_password"])) {
         (Some(url), Some(user), Some(pass)) => (url, user, pass, 1),
-        _ => (1, 2, 3, 0),
+        _ if rows.first().and_then(|r| r.get(1)).is_some_and(|c| c.contains("://")) => (1, 2, 3, 0),
+        _ => return overlay::toast("That CSV has no url, username and password columns"),
     };
     let list: Vec<(String, String, String)> = rows
         .iter()
