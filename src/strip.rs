@@ -416,8 +416,8 @@ fn split_url(url: &str, host: &str) -> (String, String) {
     if host.is_empty() {
         return (url.to_string(), String::new());
     }
-    let rest = url.split("://").nth(1).unwrap_or(url).trim_start_matches("www.");
-    let path = rest.trim_end_matches('/').strip_prefix(host).unwrap_or("");
+    let rest = url.split("://").nth(1).unwrap_or(url).trim_end_matches('/');
+    let path = rest.find(['/', '?', '#']).map_or("", |i| &rest[i..]);
     (host.to_string(), path.to_string())
 }
 
