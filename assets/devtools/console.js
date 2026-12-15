@@ -219,7 +219,8 @@
       }
     });
     con.addEventListener('click', async e => {
-      const ob = e.target.closest('[data-obj]');
+      const sel = String(getSelection());
+      const ob = !sel && e.target.closest('[data-obj]');
       if (ob) {
         const id = ob.dataset.obj;
         if (C.open.has(id)) C.open.delete(id);
@@ -233,7 +234,7 @@
         C.stick = false;
         return D.paint();
       }
-      const nd = e.target.closest('[data-node]');
+      const nd = !sel && e.target.closest('[data-node]');
       if (nd) {
         const r = await CDP.try('DOM.requestNode', { objectId: nd.dataset.node });
         if (r && r.nodeId && D.selectNode) D.selectNode(r.nodeId);
