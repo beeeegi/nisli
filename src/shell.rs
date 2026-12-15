@@ -1473,6 +1473,10 @@ pub fn private_bid(bid: i32) -> bool {
     bid >= 0 && SHELLS.with(|s| s.borrow().iter().any(|s| s.private && s.tabs.iter().any(|t| t.bid() == bid)))
 }
 
+pub fn is_private() -> bool {
+    with(|s| s.private).unwrap_or(false)
+}
+
 pub fn hush(ctx: &RequestContext) {
     for name in [
         "credentials_enable_service",
