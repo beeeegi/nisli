@@ -892,7 +892,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             panel::release();
             0
         }
-        WM_KEYDOWN | WM_SYSKEYDOWN if sheet => {
+        WM_KEYDOWN | WM_SYSKEYDOWN if sheet && !(msg == WM_SYSKEYDOWN && wparam == 0x73) => {
             let down = |key: i32| unsafe { GetKeyState(key) } < 0;
             if !panel::key(wparam as i32, down(0x11), down(0x10), down(0x12)) {
                 if panel::settings_open() && shell::settings_active() {
@@ -1106,6 +1106,10 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             0
         }
         WM_ERASEBKGND => 1,
+        WM_CLOSE => {
+            unsafe { PostMessageW(GetWindow(hwnd, GW_OWNER), WM_CLOSE, 0, 0) };
+            0
+        }
         _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
     }
 }
