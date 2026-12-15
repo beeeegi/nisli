@@ -519,7 +519,7 @@ fn route(arg: &str) {
         shell::probe(kind, &numbers);
     } else if let Some(index) = arg.strip_prefix("ctx:").and_then(|n| n.parse::<usize>().ok()) {
         overlay::menu_at([300.0, 60.0], false, 250.0, cmd::tab_items(index.saturating_sub(1)));
-    } else if let Some(index) = arg.strip_prefix("pin:").and_then(|n| n.parse::<usize>().ok()) {
+    } else if let Some(index) = arg.strip_prefix("pintab:").and_then(|n| n.parse::<usize>().ok()) {
         shell::pin(index.saturating_sub(1));
     } else if let Some(url) = arg.strip_prefix("popup:") {
         shell::popup(url);
