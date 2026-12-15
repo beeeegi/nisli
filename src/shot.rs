@@ -24,7 +24,7 @@ pub fn take(host: &BrowserHost, page_url: &str) {
     if id > 2_147_000_000 {
         NEXT.store(2_100_000_001, Ordering::Relaxed);
     }
-    let mut observer = engine::shot_watch();
+    let mut observer = engine::shot_watch(id);
     let registration = host.add_dev_tools_message_observer(Some(&mut observer));
     PENDING.with(|p| p.borrow_mut().insert(id, (store::host(page_url), registration)));
     let message = json!({ "id": id, "method": "Page.captureScreenshot", "params": { "format": "png", "fromSurface": true } });

@@ -295,6 +295,7 @@ wrap_context_menu_handler! {
 
 wrap_dev_tools_message_observer! {
     struct Rewind {
+        id: i32,
         url: String,
         title: String,
     }
@@ -307,6 +308,9 @@ wrap_dev_tools_message_observer! {
             success: ::std::os::raw::c_int,
             result: Option<&[u8]>,
         ) {
+            if message_id != self.id {
+                return;
+            }
             let text = result.map(String::from_utf8_lossy).unwrap_or_default();
             crate::rewind::deliver(message_id, success != 0, &text, self.url.clone(), self.title.clone());
         }
@@ -314,7 +318,9 @@ wrap_dev_tools_message_observer! {
 }
 
 wrap_dev_tools_message_observer! {
-    struct Shot;
+    struct Shot {
+        id: i32,
+    }
 
     impl DevToolsMessageObserver {
         fn on_dev_tools_method_result(
@@ -324,18 +330,21 @@ wrap_dev_tools_message_observer! {
             success: ::std::os::raw::c_int,
             result: Option<&[u8]>,
         ) {
+            if message_id != self.id {
+                return;
+            }
             let text = result.map(String::from_utf8_lossy).unwrap_or_default();
             crate::shot::deliver(message_id, success != 0, &text);
         }
     }
 }
 
-pub fn shot_watch() -> DevToolsMessageObserver {
-    Shot::new()
+pub fn shot_watch(id: i32) -> DevToolsMessageObserver {
+    Shot::new(id)
 }
 
-pub fn rewind_watch(url: String, title: String) -> DevToolsMessageObserver {
-    Rewind::new(url, title)
+pub fn rewind_watch(id: i32, url: String, title: String) -> DevToolsMessageObserver {
+    Rewind::new(id, url, title)
 }
 
 pub fn watch() -> DevToolsMessageObserver {
