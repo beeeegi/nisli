@@ -107,7 +107,13 @@ pub fn blocked(url: &str, source: &str, kind: &str) -> bool {
 }
 
 pub fn toggle() -> bool {
-    !ON.fetch_xor(true, Ordering::Relaxed)
+    let on = !ON.fetch_xor(true, Ordering::Relaxed);
+    crate::store::set_setting("shield", serde_json::json!(on));
+    on
+}
+
+pub fn set(on: bool) {
+    ON.store(on, Ordering::Relaxed);
 }
 
 pub fn enabled() -> bool {

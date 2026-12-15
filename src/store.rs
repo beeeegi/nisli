@@ -117,6 +117,7 @@ pub fn init(root: &str) {
     if let Some(list) = settings.get("shield_off").and_then(Value::as_array) {
         crate::block::spare(list.iter().filter_map(|h| h.as_str().map(str::to_string)).collect());
     }
+    crate::block::set(settings.get("shield").and_then(Value::as_bool).unwrap_or(true));
     if let Some(pace) = settings.get("pace").and_then(Value::as_f64) {
         paint::set_pace(pace as f32);
     }
