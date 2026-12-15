@@ -87,10 +87,11 @@ not yet: sites that need h.264 video (netflix-style streaming), mac and linux. t
 
 ## build
 
-windows only for now. you need rust, ninja and the cef 156 binaries.
+windows only for now. you need rust, plus cmake and ninja on your path (both ship with the visual studio build tools). `tools\cef.ps1` fetches the cef binaries that match the crate.
 
 ```
-set CEF_PATH=C:\path\to\cef
+powershell -ExecutionPolicy Bypass -File tools\cef.ps1
+set CEF_PATH=%LOCALAPPDATA%\cef
 cargo build --release
 target\release\nisli.exe
 ```
