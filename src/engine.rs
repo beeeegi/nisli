@@ -514,7 +514,7 @@ fn route(arg: &str) {
         shell::close(index.saturating_sub(1));
     } else if let Some(index) = arg.strip_prefix("out:").and_then(|n| n.parse::<usize>().ok()) {
         shell::move_out(index.saturating_sub(1));
-    } else if let Some((kind, rest)) = arg.split_once("@") {
+    } else if let Some((kind, rest)) = arg.split_once("@").filter(|(kind, _)| matches!(*kind, "front" | "aim" | "drop")) {
         let numbers: Vec<i32> = rest.split(',').filter_map(|n| n.trim().parse().ok()).collect();
         shell::probe(kind, &numbers);
     } else if let Some(index) = arg.strip_prefix("ctx:").and_then(|n| n.parse::<usize>().ok()) {
