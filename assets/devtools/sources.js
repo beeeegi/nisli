@@ -33,6 +33,7 @@
     if (p.frame.parentId) return;
     S.scripts.clear();
     S.text.clear();
+    fileState.clear();
     S.docs.clear();
     S.docs.set(p.frame.url, { url: p.frame.url, frame: p.frame.id });
     D.soon('sources');
@@ -42,6 +43,7 @@
     S.scripts.clear();
     S.docs.clear();
     S.text.clear();
+    fileState.clear();
     S.file = null;
     S.paused = null;
     S.scopes.clear();
