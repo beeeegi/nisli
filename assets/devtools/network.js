@@ -172,7 +172,7 @@
     D.cleanup('network', [{ method: 'Network.setBlockedURLs', params: { urls: [] } }, { method: 'Network.setCacheDisabled', params: { cacheDisabled: false } }, { method: 'Network.emulateNetworkConditions', params: { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 } }]);
   });
   D.reqs = () => N.list;
-  D.mainDoc = () => N.list.find(e => e.type === 'Document' && e.frame === N.mainFrame && e.st) || N.list.find(e => e.type === 'Document' && e.st);
+  D.mainDoc = () => N.list.findLast(e => e.type === 'Document' && e.frame === N.mainFrame && e.st && !e.redirected) || N.list.findLast(e => e.type === 'Document' && e.st && !e.redirected);
 
   async function body(e) {
     if (N.bodies.has(e.id)) return N.bodies.get(e.id);
