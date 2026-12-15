@@ -408,23 +408,38 @@ pub fn marks() -> Vec<Mark> {
 }
 
 pub fn is_marked(url: &str) -> bool {
-    !url.is_empty() && MARKS.with(|m| m.borrow().iter().any(|k| k.url == url))
+    fn has(list: &[Mark], url: &str) -> bool {
+        list.iter().any(|k| k.url == url || has(&k.kids, url))
+    }
+    !url.is_empty() && MARKS.with(|m| has(&m.borrow(), url))
 }
 
-pub fn toggle_mark(name: &str, url: &str) {
+pub fn toggle_mark(name: &str, url: &str) -> Option<bool> {
+    fn drop_url(list: &mut Vec<Mark>, url: &str) -> bool {
+        if let Some(i) = list.iter().position(|k| k.url == url) {
+            list.remove(i);
+            return true;
+        }
+        let Some(i) = list.iter_mut().position(|k| drop_url(&mut k.kids, url)) else {
+            return false;
+        };
+        if list[i].kids.is_empty() {
+            list.remove(i);
+        }
+        true
+    }
     if url.is_empty() {
-        return;
+        return None;
     }
     MARKS.with(|m| {
         let mut m = m.borrow_mut();
-        match m.iter().position(|k| k.url == url) {
-            Some(i) => {
-                m.remove(i);
-            }
-            None => m.push(Mark { name: name.to_string(), url: url.to_string(), kids: Vec::new() }),
+        let added = !drop_url(&mut m, url);
+        if added {
+            m.push(Mark { name: name.to_string(), url: url.to_string(), kids: Vec::new() });
         }
         write_marks(&m);
-    });
+        Some(added)
+    })
 }
 
 pub fn remove_mark(index: usize) {
