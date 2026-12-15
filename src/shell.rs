@@ -630,6 +630,11 @@ fn proxy_context(server: &str) -> Result<RequestContext, String> {
     if ctx.set_preference(Some(&CefString::from("proxy")), Some(&mut value), Some(&mut why)) == 0 {
         return Err(format!("The proxy setting was refused: {why}"));
     }
+    let mut value = value_create().ok_or("Could not set the proxy")?;
+    value.set_string(Some(&CefString::from("disable_non_proxied_udp")));
+    if ctx.set_preference(Some(&CefString::from("webrtc.ip_handling_policy")), Some(&mut value), Some(&mut why)) == 0 {
+        return Err(format!("WebRTC could not be limited to the proxy: {why}"));
+    }
     Ok(ctx)
 }
 
