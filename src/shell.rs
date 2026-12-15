@@ -3053,6 +3053,13 @@ pub fn search_note(text: &str) -> String {
     )
 }
 
+pub fn local(text: &str) -> bool {
+    let head = text.split(['/', '?', '#']).next().unwrap_or("");
+    let host = head.rsplit_once(':').filter(|(_, port)| port.bytes().all(|b| b.is_ascii_digit())).map_or(head, |(host, _)| host);
+    let host = host.trim_matches(['[', ']']).to_ascii_lowercase();
+    !text.contains(' ') && (host == "localhost" || host.ends_with(".localhost") || host.parse::<std::net::IpAddr>().is_ok())
+}
+
 pub fn submit(text: &str) {
     let text = text.trim();
     if text.is_empty() {
@@ -3060,6 +3067,8 @@ pub fn submit(text: &str) {
     }
     let url = if text.contains("://") || text.starts_with("chrome:") || text.starts_with("about:") {
         text.to_string()
+    } else if local(text) {
+        format!("http://{text}")
     } else if text.contains('.') && !text.contains(' ') {
         format!("https://{text}")
     } else {
