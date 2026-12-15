@@ -3,6 +3,7 @@ use crate::paint::{self, DIM, FAINT, INK, Label, Picture, Quad, RAISED, Scene, T
 use crate::{block, limit, overlay, shell, store, strip, vault};
 use serde_json::json;
 use std::cell::RefCell;
+use windows_sys::Win32::Foundation::HWND;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -109,6 +110,7 @@ enum Act {
 
 struct State {
     kind: Option<Kind>,
+    owner: HWND,
     section: usize,
     zones: Vec<([f32; 4], Act)>,
     hover: Option<usize>,
@@ -125,6 +127,7 @@ thread_local! {
     static STATE: RefCell<State> = const {
         RefCell::new(State {
             kind: None,
+            owner: std::ptr::null_mut(),
             section: 0,
             zones: Vec::new(),
             hover: None,
@@ -459,7 +462,11 @@ impl Build {
 }
 
 pub fn active() -> bool {
-    STATE.with(|s| s.borrow().kind.is_some())
+    STATE.with(|s| s.borrow().kind.is_some()) && owned()
+}
+
+fn owned() -> bool {
+    STATE.with(|s| s.borrow().owner) == shell::window()
 }
 
 thread_local! {
@@ -506,7 +513,7 @@ fn searching() -> bool {
 }
 
 pub fn settings_open() -> bool {
-    STATE.with(|s| s.borrow().kind) == Some(Kind::Settings)
+    STATE.with(|s| s.borrow().kind) == Some(Kind::Settings) && owned()
 }
 
 pub fn section(index: usize) {
@@ -521,6 +528,13 @@ pub fn section(index: usize) {
 }
 
 pub fn open(kind: Kind) {
+    let owner = STATE.with(|s| s.borrow().owner);
+    if !owner.is_null() && owner != shell::window() {
+        let _scope = shell::enter(owner);
+        paint::edit(|s| {
+            s.menu.set(false);
+        });
+    }
     let edit = match kind {
         Kind::Space(index) => Some(match index.and_then(|i| shell::space_info(i).map(|info| (i, info))) {
             Some((i, (name, icon, tilt))) => Edit { index: Some(i), name, icon, tilt },
@@ -543,6 +557,7 @@ pub fn open(kind: Kind) {
         }
         s.edit = edit;
         s.kind = Some(kind);
+        s.owner = shell::window();
         s.hover = None;
         s.drag = None;
         s.capture = None;
@@ -556,9 +571,13 @@ pub fn open(kind: Kind) {
 }
 
 pub fn clear() {
+    if !owned() {
+        return;
+    }
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.kind = None;
+        s.owner = std::ptr::null_mut();
         s.drag = None;
         s.capture = None;
     });
