@@ -1253,8 +1253,8 @@ fn run() {
     let config = wgpu::SurfaceConfiguration {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         format,
-        width: 1,
-        height: 1,
+        width: 0,
+        height: 0,
         present_mode: wgpu::PresentMode::Fifo,
         alpha_mode,
         view_formats: vec![],
