@@ -490,6 +490,9 @@ pub fn run(cmd: Cmd) {
             }
         }
         Cmd::NotifySite => {
+            if shell::is_private() {
+                return overlay::toast("A private window can't change site notifications");
+            }
             let host = shell::active_host();
             if host.is_empty() {
                 return overlay::toast("Open a site first");
