@@ -34,7 +34,10 @@ pub fn start(root: &str) {
         *r = root.to_string();
     }
     if let Some(dir) = home() {
-        std::thread::spawn(move || sweep(&dir));
+        std::thread::spawn(move || {
+            sweep(&dir);
+            sweep(&dir.join("locales"));
+        });
     }
 }
 
@@ -44,9 +47,7 @@ fn sweep(dir: &Path) {
     };
     for entry in list.filter_map(Result::ok) {
         let path = entry.path();
-        if path.is_dir() {
-            sweep(&path);
-        } else if path.extension().is_some_and(|e| e == "old") {
+        if entry.file_type().is_ok_and(|t| t.is_file()) && path.extension().is_some_and(|e| e == "old") && path.with_extension("").exists() {
             let _ = std::fs::remove_file(&path);
         }
     }
