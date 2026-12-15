@@ -86,6 +86,7 @@ struct Shell {
     showing: Option<bool>,
     mark: Option<usize>,
     private: bool,
+    zoom: i32,
 }
 
 struct Common {
@@ -133,7 +134,6 @@ thread_local! {
     static BEFORE: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
     static CLAIMED: Cell<bool> = const { Cell::new(false) };
     static MEMORY: Cell<u32> = const { Cell::new(0) };
-    static ZOOMED: Cell<(isize, i32)> = const { Cell::new((0, 100)) };
     static CPU: Cell<f32> = const { Cell::new(0.0) };
     static PENDING: Cell<(isize, usize)> = const { Cell::new((0, usize::MAX)) };
     static PRELOAD: RefCell<Vec<(isize, u32)>> = const { RefCell::new(Vec::new()) };
@@ -343,6 +343,7 @@ fn make(spot: Option<[i32; 4]>, private: bool) -> HWND {
                 glide: Vec::new(),
                 glide_at: Instant::now(),
                 side: false,
+                zoom: 100,
             })
         });
         FRONT.with(|f| {
@@ -3393,8 +3394,8 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             0
         }
         WM_TIMER if wparam == 11 => {
-            let now = (hwnd as isize, with(|s| zoom_of(s)).unwrap_or(100));
-            if ZOOMED.with(|z| z.replace(now)) != now {
+            let now = with(|s| zoom_of(s)).unwrap_or(100);
+            if with(|s| std::mem::replace(&mut s.zoom, now)) != Some(now) {
                 strip::refresh();
             }
             0
