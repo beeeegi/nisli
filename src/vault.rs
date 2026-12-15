@@ -427,12 +427,12 @@ fn submit(enter: bool) {
     let old = STATE.with(|s| s.borrow().old.clone());
     match read().filter(|_| old.is_none()) {
         Some(vault) => {
-            if wait(&vault) > 0 {
+            if wait(&vault) > 0 || !(pin.len() == 6 || (enter && pin.len() >= 4)) {
                 return;
             }
-            if pin.len() >= 4 && unlocks(&vault, &pin) {
+            if unlocks(&vault, &pin) {
                 finish(vault, &pin);
-            } else if pin.len() == 6 || (enter && pin.len() >= 4) {
+            } else {
                 wrong();
             }
         }
