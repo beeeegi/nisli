@@ -69,6 +69,14 @@ fn font(hwnd: HWND) -> *mut core::ffi::c_void {
 }
 
 pub fn show(text: &str, x: i32, y: i32) {
+    place(text, x, y, false);
+}
+
+pub fn show_left(text: &str, right: i32, y: i32) {
+    place(text, right, y, true);
+}
+
+fn place(text: &str, mut x: i32, y: i32, left: bool) {
     let hwnd = window();
     if hwnd.is_null() || text.is_empty() {
         return;
@@ -87,6 +95,9 @@ pub fn show(text: &str, x: i32, y: i32) {
     }
     let dpi = unsafe { GetDpiForWindow(hwnd) }.max(96) as i32;
     let (w, h) = (rc.right - rc.left + 20 * dpi / 96, rc.bottom - rc.top + 12 * dpi / 96);
+    if left {
+        x -= w;
+    }
     TEXT.with(|t| *t.borrow_mut() = wide);
     unsafe {
         SetWindowPos(hwnd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
