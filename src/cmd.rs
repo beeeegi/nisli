@@ -198,12 +198,20 @@ pub fn keys(id: &str) -> String {
     if enabled(id) { show(&bound(id)) } else { String::new() }
 }
 
+fn slot(combo: &str) -> String {
+    match combo.rsplit_once('+') {
+        Some((held, key)) if matches!(key.as_bytes(), [b'1'..=b'9']) => format!("{held}+Digit"),
+        _ => combo.to_string(),
+    }
+}
+
 pub fn rebind(id: &str, combo: &str) -> Option<&'static str> {
     let mut map = store::setting("keys").and_then(|v| v.as_object().cloned()).unwrap_or_default();
     let mut lost = None;
     if !combo.is_empty() {
         for action in ACTIONS {
-            if action.id != id && bound(action.id) == combo {
+            let have = bound(action.id);
+            if action.id != id && (have == combo || slot(&have) == combo || have == slot(combo)) {
                 map.insert(action.id.to_string(), json!(""));
                 lost = Some(action.name);
             }
