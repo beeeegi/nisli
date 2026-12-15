@@ -670,26 +670,17 @@ pub fn proxy_tab(server: &str) -> Result<(), String> {
     if url.is_empty() || url.starts_with("nisli:") {
         return Err("Open a site in this tab first".into());
     }
-    let mut ctx = if server.is_empty() {
+    let ctx = if server.is_empty() {
         if private { private_context() } else { None }
     } else {
         Some(proxy_context(server)?)
     };
-    let info = child_info();
-    let mut client = engine::client();
-    MAKING.with(|m| m.set(true));
-    let browser = browser_host_create_browser_sync(
-        Some(&info),
-        Some(&mut client),
-        Some(&CefString::from(url.as_str())),
-        Some(&BrowserSettings { chrome_zoom_bubble: State::from(sys::cef_state_t::STATE_DISABLED), ..Default::default() }),
-        None,
-        ctx.as_mut(),
-    );
-    MAKING.with(|m| m.set(false));
-    let browser = browser.ok_or("Could not reopen the tab")?;
+    let browser = spawn_in(&url, ctx).ok_or("Could not reopen the tab")?;
     with(|s| {
         if let Some(t) = s.tabs.get_mut(s.active) {
+            if let Some(host) = browser.host().filter(|_| t.muted) {
+                host.set_audio_muted(1);
+            }
             t.browser = Some(browser);
             t.proxy = (!server.is_empty()).then(|| server.to_string());
             t.loading = true;
