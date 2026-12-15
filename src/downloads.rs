@@ -52,9 +52,8 @@ fn file() -> std::path::PathBuf {
 }
 
 pub fn load() {
-    let list: Vec<Item> = std::fs::read_to_string(file())
+    let list: Vec<Item> = store::load(&file())
         .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
         .and_then(|v| v.as_array().cloned())
         .unwrap_or_default()
         .iter()
@@ -87,7 +86,7 @@ fn save() {
                 .collect(),
         )
     });
-    let _ = std::fs::write(file(), list.to_string());
+    let _ = store::save(&file(), list.to_string().as_bytes());
 }
 
 pub fn list() -> Vec<Item> {
@@ -277,6 +276,7 @@ pub fn remove(index: usize) {
 pub fn clear() {
     LIST.with(|l| l.borrow_mut().retain(|d| d.live && matches!(d.state, GOING | PAUSED)));
     save();
+    let _ = std::fs::remove_file(file().with_added_extension("bad"));
 }
 
 pub fn size(bytes: i64) -> String {
