@@ -1102,6 +1102,10 @@ pub fn open(url: &str) {
 }
 
 pub fn quit_all() {
+    store::save_visits();
+    common(|c| c.stale = true);
+    save_session();
+    common(|c| c.quitting = true);
     for hwnd in windows() {
         unsafe { PostMessageW(hwnd, WM_CLOSE, 0, 0) };
     }
