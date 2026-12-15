@@ -1124,6 +1124,10 @@ wrap_display_handler! {
                 return 0;
             };
             let bid = browser.map(|b| b.identifier()).unwrap_or(-1);
+            if text == "nisli-playing" {
+                shell::playing(bid);
+                return 1;
+            }
             let _scope = shell::scope_of(bid);
             if vault::waiting() && vault::heard(&text) {
                 return 1;
