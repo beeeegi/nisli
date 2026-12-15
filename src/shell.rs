@@ -139,6 +139,7 @@ thread_local! {
     static PRELOAD: RefCell<Vec<(isize, u32)>> = const { RefCell::new(Vec::new()) };
     static NORMAL: RefCell<std::collections::HashMap<isize, RECT>> = RefCell::new(std::collections::HashMap::new());
     static SPENT: Cell<Option<(u64, Instant)>> = const { Cell::new(None) };
+    static ICONS: Cell<(HICON, HICON)> = const { Cell::new((std::ptr::null_mut(), std::ptr::null_mut())) };
 }
 
 static CLASS: std::sync::Once = std::sync::Once::new();
@@ -275,8 +276,12 @@ fn make(spot: Option<[i32; 4]>, private: bool) -> HWND {
             let made = LoadImageW(instance, 1 as *const u16, IMAGE_ICON, size, size, LR_DEFAULTCOLOR) as HICON;
             if made.is_null() { CreateIconFromResourceEx(ICON.as_ptr(), ICON.len() as u32, 1, 0x00030000, size, size, 0) } else { made }
         };
-        let big = pick(GetSystemMetrics(SM_CXICON).max(32));
-        let small = pick(GetSystemMetrics(SM_CXSMICON).max(16));
+        let (big, small) = ICONS.with(|i| {
+            if i.get().0.is_null() {
+                i.set((pick(GetSystemMetrics(SM_CXICON).max(32)), pick(GetSystemMetrics(SM_CXSMICON).max(16))));
+            }
+            i.get()
+        });
         CLASS.call_once(|| {
             let class = WNDCLASSW {
                 style: 0,
