@@ -343,7 +343,7 @@ pub fn run(cmd: Cmd) {
         Cmd::Close(i) => shell::close(i),
         Cmd::CloseOthers(i) => shell::close_others(i),
         Cmd::CloseRight(i) => shell::close_right(i),
-        Cmd::Reload(i) => shell::reload(Some(i)),
+        Cmd::Reload(i) => shell::reload_now(Some(i)),
         Cmd::Duplicate(i) => shell::duplicate(i),
         Cmd::Pin(i) => shell::pin(i),
         Cmd::Mute(i) => shell::mute(i),
@@ -355,7 +355,7 @@ pub fn run(cmd: Cmd) {
             }
         }
         Cmd::Reopen => shell::reopen(),
-        Cmd::ReloadActive => shell::reload(None),
+        Cmd::ReloadActive => shell::reload_now(None),
         Cmd::PinActive => shell::pin(shell::active()),
         Cmd::MuteActive => shell::mute(shell::active()),
         Cmd::DuplicateActive => shell::duplicate(shell::active()),
@@ -467,7 +467,7 @@ pub fn run(cmd: Cmd) {
             };
             store::set_setting("shield_off", json!(off));
             block::spare(off);
-            shell::reload(None);
+            shell::reload_now(None);
             overlay::toast(&format!("Ad blocking {} for {host}", if on { "on" } else { "off" }));
         }
         Cmd::Fill => crate::vault::fill(),
@@ -531,7 +531,7 @@ pub fn run(cmd: Cmd) {
         Cmd::Screenshot => shell::screenshot(),
         Cmd::Shield => {
             let on = block::toggle();
-            shell::reload(None);
+            shell::reload_now(None);
             overlay::toast(if on { "Ad blocking is on" } else { "Ad blocking is off" });
         }
     }
