@@ -46,6 +46,7 @@
     if (!n) return;
     [...(n.children || []), ...(n.shadowRoots || []), n.contentDocument, n.templateContent].filter(Boolean).forEach(c => drop(c.nodeId));
     E.nodes.delete(id);
+    flash.delete(id);
   }
   const kids = n => [...(n.shadowRoots || []), ...(n.templateContent ? [n.templateContent] : []), ...(n.contentDocument ? [n.contentDocument] : []), ...(n.children || [])];
   const attrs = n => {
@@ -124,7 +125,7 @@
     parent.children.splice(i, 0, p.node);
     parent.childNodeCount = parent.children.length;
     add(p.node, parent.nodeId);
-    flash.add(p.node.nodeId);
+    if (st.view === 'elements') flash.add(p.node.nodeId);
     D.soon('elements');
   });
   CDP.on('DOM.childNodeRemoved', p => {
@@ -157,7 +158,7 @@
     const n = E.nodes.get(p.nodeId);
     if (!n) return;
     setAttr(n, p.name, p.value);
-    flash.add(p.nodeId);
+    if (st.view === 'elements') flash.add(p.nodeId);
     if (p.nodeId === E.sel) stale();
     D.soon('elements');
   });
