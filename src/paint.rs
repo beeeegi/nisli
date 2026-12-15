@@ -738,6 +738,8 @@ impl Gpu {
         trims: &[Quad],
         reuse: bool,
     ) -> bool {
+        let max = self.device.limits().max_texture_dimension_2d;
+        let size = (size.0.min(max), size.1.min(max));
         let mut keep = reuse && target.epoch == self.epoch;
         if target.config.width != size.0 || target.config.height != size.1 {
             target.config.width = size.0;
@@ -1239,7 +1241,11 @@ fn run() {
     })) else {
         return;
     };
-    let Ok((device, queue)) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor { memory_hints: wgpu::MemoryHints::MemoryUsage, ..Default::default() })) else {
+    let Ok((device, queue)) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        required_limits: wgpu::Limits::default().using_resolution(adapter.limits()),
+        memory_hints: wgpu::MemoryHints::MemoryUsage,
+        ..Default::default()
+    })) else {
         return;
     };
 
