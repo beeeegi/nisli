@@ -598,7 +598,8 @@ unsafe extern "system" fn float_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
 }
 
 pub fn grab_tick(hwnd: HWND) {
-    let held = unsafe { GetAsyncKeyState(0x01) } as u16 & 0x8000 != 0;
+    let vk = if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 { 0x02 } else { 0x01 };
+    let held = unsafe { GetAsyncKeyState(vk) } as u16 & 0x8000 != 0;
     let Some((dock, size)) = with(hwnd, |d| (d.dock, d.size)) else {
         unsafe { KillTimer(hwnd, GRAB) };
         return;
