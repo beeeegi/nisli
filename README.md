@@ -93,7 +93,7 @@ target\release\nisli.exe
 
 ## installer
 
-one exe, no admin. it unpacks nisli into your user folder, adds start menu and desktop shortcuts, bundles the visual c++ runtime so a fresh windows needs nothing else, and shows up in settings > apps so it uninstalls cleanly.
+grab `nisli-setup` from the [releases page](https://github.com/beeeegi/nisli/releases) and run it. one exe, no admin. it unpacks nisli into your user folder, adds start menu and desktop shortcuts, bundles the visual c++ runtime so a fresh windows needs nothing else, and shows up in settings > apps so it uninstalls cleanly.
 
 ```
 tools\pack.ps1
