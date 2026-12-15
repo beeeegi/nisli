@@ -851,6 +851,9 @@ fn finish_split(wake: Option<usize>) {
             if let Some(browser) = revive(&url, index) {
                 with(|s| {
                     if let Some(t) = s.tabs.get_mut(index) {
+                        if let Some(host) = browser.host().filter(|_| t.muted) {
+                            host.set_audio_muted(1);
+                        }
                         t.browser = Some(browser);
                         t.asleep = false;
                         t.loading = true;
