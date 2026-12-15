@@ -2112,6 +2112,20 @@ struct Saved {
 }
 
 fn saved() -> Vec<Saved> {
+    let mut list = saved_all();
+    if store::setting("restore").and_then(|v| v.as_bool()) == Some(false) {
+        list.truncate(1);
+        for win in &mut list {
+            for sp in &mut win.spaces {
+                sp.tabs.retain(|t| t.2);
+                sp.active = 0;
+            }
+        }
+    }
+    list
+}
+
+fn saved_all() -> Vec<Saved> {
     let Some(state) = store::load_session() else {
         return Vec::new();
     };

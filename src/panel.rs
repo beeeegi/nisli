@@ -1226,6 +1226,11 @@ fn settings(b: &mut Build, w: f32, h: f32, section: usize, scroll: f32, capture:
             let options: Vec<(&str, bool, Act)> =
                 [("5 min", 5), ("10 min", 10), ("30 min", 30), ("1 hour", 60), ("Never", 0)].iter().map(|(n, m)| (*n, *m == now, Act::SpaceAfter(*m))).collect();
             b.seg(right, top + row + 12.0 * k, &options);
+            y += hh + gap;
+            let hh = (49.0 * k).round() + row + 6.0 * k;
+            let top = b.sheet_card(cx, y, cw, hh, "Startup", "");
+            b.field(cx, top, cw, "Reopen your tabs", "Off starts every launch on a fresh new tab page");
+            b.toggle(right - 36.0 * k, top + 21.0 * k, flag("restore", true), Act::Flag("restore", true), 1.0);
             y += hh;
         }
         2 => {
