@@ -1038,7 +1038,7 @@ pub fn count() -> usize {
 }
 
 pub fn shy() -> bool {
-    if !common(|c| c.quiet) {
+    if !common(|c| c.quiet) || (cfg!(debug_assertions) && std::env::var_os("NISLI_FORCE_FOCUS").is_some()) {
         return false;
     }
     let front = unsafe { GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) };
@@ -1467,6 +1467,10 @@ pub fn new_private() {
 
 pub fn active_host() -> String {
     with(|s| s.tabs.get(s.active).filter(|t| t.url.starts_with("http")).map(|t| store::host(&t.url))).flatten().unwrap_or_default()
+}
+
+pub fn active_browser_host() -> Option<BrowserHost> {
+    current().and_then(|b| b.host())
 }
 
 pub fn script(code: &str) {
@@ -2347,6 +2351,12 @@ fn queue_preload(hwnd: HWND) {
 pub fn intro_done() {
     for hwnd in windows() {
         unsafe { SetTimer(hwnd, 12, 140, None) };
+    }
+    if let Some(url) = crate::news::pending() {
+        if let Some(hwnd) = windows().first().copied() {
+            let _scope = enter(hwnd);
+            open(&url);
+        }
     }
 }
 

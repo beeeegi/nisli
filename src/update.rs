@@ -17,8 +17,10 @@ static NEWS: Mutex<Option<String>> = Mutex::new(None);
 static LAST: Mutex<Option<Instant>> = Mutex::new(None);
 static ROOT: Mutex<String> = Mutex::new(String::new());
 
+const DEFAULT_FEED: &str = "https://github.com/beeeegi/nisli/releases/latest/download/latest.json";
+
 pub fn feed() -> String {
-    store::setting("update_feed").and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
+    store::setting("update_feed").and_then(|v| v.as_str().map(str::to_string)).filter(|v| !v.is_empty()).unwrap_or_else(|| DEFAULT_FEED.to_string())
 }
 
 fn auto() -> bool {
@@ -138,7 +140,7 @@ fn newer(theirs: &str, ours: &str) -> bool {
 
 fn fetch(url: &str, root: &str) -> Result<Option<String>, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .https_only(true)
+        .https_only(!(cfg!(debug_assertions) && std::env::var_os("NISLI_UPDATE_HTTP").is_some()))
         .timeout_resolve(Some(Duration::from_secs(30)))
         .timeout_connect(Some(Duration::from_secs(30)))
         .timeout_per_read(Some(Duration::from_secs(60)))

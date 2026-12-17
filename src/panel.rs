@@ -684,7 +684,7 @@ fn extensions(b: &mut Build, w: f32, h: f32, scroll: f32) -> ([f32; 4], f32) {
     for (n, ext) in list.iter().enumerate().skip(first).take(fit) {
         let ry = y + head + (n - first) as f32 * row;
         let line = [x + 12.0 * k, ry, pw - 24.0 * k - 44.0 * k, row];
-        if ext.popup.is_some() && b.zone(line, Act::ExtOpen(n)) {
+        if ext.on && b.zone(line, Act::ExtOpen(n)) {
             b.scene.quads.push(Quad { rect: line, fill: white(0.07), radius: (9.0 * k).round(), ..Default::default() });
         }
         let hue = ((n * 47 + 20) % 360) as f32;
@@ -2030,10 +2030,13 @@ pub fn press(x: f32, y: f32) -> bool {
             }
         }
         Act::ExtOpen(n) => {
-            let url = crate::exts::live().get(*n).and_then(|e| e.popup.clone());
+            let found = crate::exts::live().get(*n).map(|e| (e.id.clone(), e.popup.clone()));
             overlay::close();
-            if let Some(url) = url {
-                cmd::run(Cmd::Popup(url));
+            if let Some((id, url)) = found {
+                crate::exts::act(&id);
+                if let Some(url) = url {
+                    cmd::run(Cmd::Popup(url));
+                }
             }
             return true;
         }

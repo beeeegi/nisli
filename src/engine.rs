@@ -27,6 +27,7 @@ wrap_app! {
                 "metrics-recording-only",
                 "disable-component-update",
                 "disable-crash-reporter",
+                "disable-field-trial-config",
             ] {
                 line.append_switch(Some(&CefString::from(name)));
             }
@@ -360,6 +361,52 @@ wrap_dev_tools_message_observer! {
     }
 }
 
+wrap_task! {
+    struct FireAct {
+        host: BrowserHost,
+        id: i32,
+        ext: String,
+        target: String,
+    }
+
+    impl Task {
+        fn execute(&self) {
+            crate::exts::fire(&self.host, self.id, &self.ext, &self.target);
+        }
+    }
+}
+
+wrap_dev_tools_message_observer! {
+    struct Act {
+        id: i32,
+        ext: String,
+    }
+
+    impl DevToolsMessageObserver {
+        fn on_dev_tools_method_result(
+            &self,
+            browser: Option<&mut Browser>,
+            message_id: ::std::os::raw::c_int,
+            success: ::std::os::raw::c_int,
+            result: Option<&[u8]>,
+        ) {
+            if message_id != self.id || success == 0 {
+                return;
+            }
+            let text = result.map(String::from_utf8_lossy).unwrap_or_default();
+            let target = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| v.pointer("/targetInfo/targetId").and_then(|t| t.as_str()).map(str::to_string));
+            if let (Some(target), Some(host)) = (target, browser.and_then(|b| b.host())) {
+                let mut task = FireAct::new(host, message_id + 1, self.ext.clone(), target);
+                post_task(ThreadId::UI, Some(&mut task));
+            }
+        }
+    }
+}
+
+pub fn act_watch(id: i32, ext: String) -> DevToolsMessageObserver {
+    Act::new(id, ext)
+}
+
 pub fn shot_watch(id: i32) -> DevToolsMessageObserver {
     Shot::new(id)
 }
@@ -564,6 +611,8 @@ fn route(arg: &str) {
         overlay::menu_at([300.0, 60.0], false, 250.0, cmd::tab_items(index.saturating_sub(1)));
     } else if let Some(index) = arg.strip_prefix("pintab:").and_then(|n| n.parse::<usize>().ok()) {
         shell::pin(index.saturating_sub(1));
+    } else if let Some(id) = arg.strip_prefix("extact:").filter(|_| cfg!(debug_assertions)) {
+        crate::exts::act(id);
     } else if let Some(url) = arg.strip_prefix("popup:") {
         shell::popup(url);
     } else if let Some(index) = arg.strip_prefix("tab:").and_then(|n| n.parse::<usize>().ok()) {
@@ -1310,6 +1359,7 @@ pub fn run(sandbox: *mut std::ffi::c_void) -> i32 {
     store::init(&root);
     crate::downloads::load();
     crate::update::start(&root);
+    crate::news::init();
     limit::start();
     block::start(root.clone());
     let _ = std::fs::remove_dir_all(std::path::Path::new(&root).join("Default").join("Sessions"));

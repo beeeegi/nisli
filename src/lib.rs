@@ -8,6 +8,7 @@ mod engine;
 mod exts;
 mod limit;
 mod lucide;
+mod news;
 mod overlay;
 mod paint;
 mod panel;

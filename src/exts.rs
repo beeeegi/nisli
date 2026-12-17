@@ -1,3 +1,4 @@
+use cef::*;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::fs;
@@ -114,4 +115,31 @@ pub fn scan(dir: &Path) -> Vec<Ext> {
     }
     out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     out
+}
+
+static NEXT: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(2_100_000_000);
+
+thread_local! {
+    static HOLD: std::cell::RefCell<Option<Registration>> = const { std::cell::RefCell::new(None) };
+}
+
+pub fn act(id: &str) {
+    let Some(host) = crate::shell::active_browser_host() else {
+        return;
+    };
+    let mut n = NEXT.fetch_add(2, std::sync::atomic::Ordering::Relaxed);
+    if n > 2_140_000_000 {
+        NEXT.store(2_100_000_000, std::sync::atomic::Ordering::Relaxed);
+        n = 2_100_000_000;
+    }
+    let mut observer = crate::engine::act_watch(n, id.to_string());
+    let registration = host.add_dev_tools_message_observer(Some(&mut observer));
+    HOLD.with(|h| *h.borrow_mut() = registration);
+    let message = serde_json::json!({ "id": n, "method": "Target.getTargetInfo" });
+    host.send_dev_tools_message(Some(message.to_string().as_bytes()));
+}
+
+pub fn fire(host: &BrowserHost, id: i32, ext: &str, target: &str) {
+    let message = serde_json::json!({ "id": id, "method": "Extensions.triggerAction", "params": { "id": ext, "targetId": target } });
+    host.send_dev_tools_message(Some(message.to_string().as_bytes()));
 }
