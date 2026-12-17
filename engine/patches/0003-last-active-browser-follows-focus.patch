@@ -1,0 +1,40 @@
+diff --git a/C:/cefbuild/orig_host_impl.cc b/cef/libcef/browser/chrome/chrome_browser_host_impl.cc
+index 8f0c3140a..78796a831 100644
+--- a/C:/cefbuild/orig_host_impl.cc
++++ b/cef/libcef/browser/chrome/chrome_browser_host_impl.cc
+@@ -15,9 +15,11 @@
+ #include "cef/libcef/browser/views/browser_view_impl.h"
+ #include "cef/libcef/common/net/url_util.h"
+ #include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/ui/browser_active_state_manager/browser_active_state_manager.h"
+ #include "chrome/browser/ui/browser_commands.h"
+ #include "chrome/browser/ui/browser_tabstrip.h"
+ #include "chrome/browser/ui/browser_window.h"
++#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+ #include "chrome/browser/ui/navigator/browser_navigator.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/views/frame/contents_web_view.h"
+@@ -169,6 +171,23 @@ void ChromeBrowserHostImpl::OnSetFocus(cef_focus_source_t source) {
+     if (tab_index != TabStripModel::kNoTab) {
+       chrome::SelectNumberedTab(browser_, tab_index);
+     }
++
++    // Child-window browsers never receive widget activation, so make the
++    // focused one the last active browser for extension APIs.
++    auto* state = BrowserActiveStateManager::From(browser_);
++    if (state && !state->IsActive()) {
++      GlobalBrowserCollection::GetInstance()->ForEach(
++          [this](BrowserWindowInterface* other) {
++            if (other != browser_) {
++              auto* other_state = BrowserActiveStateManager::From(other);
++              if (other_state && other_state->IsActive()) {
++                other_state->DidBecomeInactive();
++              }
++            }
++            return true;
++          });
++      state->DidBecomeActive();
++    }
+   }
+ }
+ 

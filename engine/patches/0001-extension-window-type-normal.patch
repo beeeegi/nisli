@@ -1,0 +1,16 @@
+diff --git a/C:/cefbuild/orig_window_controller.cc b/chrome/browser/extensions/browser_extension_window_controller.cc
+index b48c0452f3..3a3c77c45f 100644
+--- a/C:/cefbuild/orig_window_controller.cc
++++ b/chrome/browser/extensions/browser_extension_window_controller.cc
+@@ -83,7 +83,11 @@ api::tabs::WindowType GetTabsWindowType(const BrowserWindowInterface* browser) {
+     // chrome.windows.create({type: 'popup'}) uses
+     // BrowserWindowCreateParams::CreateForAppPopup().
+     case BrowserWindowInterface::TYPE_APP_POPUP:
++      return api::tabs::WindowType::kPopup;
+     case BrowserWindowInterface::TYPE_POPUP:
++      if (browser->IsNormalBrowser()) {
++        return api::tabs::WindowType::kNormal;
++      }
+       return api::tabs::WindowType::kPopup;
+ #if BUILDFLAG(IS_ANDROID)
+     case BrowserWindowInterface::TYPE_CUSTOM_TAB:
