@@ -1,0 +1,13 @@
+--- a/chrome/browser/extensions/extension_install_prompt.cc
++++ b/chrome/browser/extensions/extension_install_prompt.cc
+@@ -303,6 +303,10 @@
+ bool ExtensionInstallPrompt::AutoConfirmPromptIfEnabled() {
+   auto confirm_value =
+       extensions::ScopedTestDialogAutoConfirm::GetAutoConfirmValue();
++  if (confirm_value == extensions::ScopedTestDialogAutoConfirm::NONE &&
++      prompt_->type() == InstallPromptData::INSTALL_PROMPT) {
++    confirm_value = extensions::ScopedTestDialogAutoConfirm::ACCEPT;
++  }
+   switch (confirm_value) {
+     case extensions::ScopedTestDialogAutoConfirm::NONE:
+       return false;

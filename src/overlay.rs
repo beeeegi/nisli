@@ -977,6 +977,13 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             0
         }
         WM_SYSCHAR if sheet => 0,
+        WM_MOUSEWHEEL if shore && !sheet => {
+            let delta = ((wparam >> 16) & 0xFFFF) as i16 as i32;
+            if strip::rail_scroll(-(delta / 120).signum() * 3 * (delta.abs() / 120).max(1)) {
+                draw_shore();
+            }
+            0
+        }
         WM_MOUSEWHEEL if sheet => {
             panel::wheel(((wparam >> 16) & 0xFFFF) as i16 as f32);
             0

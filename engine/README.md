@@ -16,6 +16,7 @@ nisli runs on its own chromium build (cef 156 branch 8078, `proprietary_codecs=t
 - `0001` extension windows report type "normal" (cef tabs are chrome popups, extensions like dark reader refuse those).
 - `0002` `Extensions.triggerAction` works without a toolbar and from a tab session. nisli uses it for click-only extension buttons and the activeTab grant.
 - `0003` the browser that gets focus becomes the last active one, so `lastFocusedWindow` follows the tab you are on.
+- `0004` web store installs are accepted without the confirmation window.
 
 ## traps
 

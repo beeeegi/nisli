@@ -325,7 +325,7 @@ pub fn edit_mark(index: Option<usize>, name: &str, url: &str) -> bool {
                 url = format!("https://{url}");
             }
         }
-        let name = if name.is_empty() { host(&url) } else { name.to_string() };
+        let name = if name.is_empty() && folder { host(&url) } else { name.to_string() };
         match index {
             Some(i) => {
                 let Some(mark) = m.get_mut(i) else {

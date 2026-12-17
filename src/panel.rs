@@ -88,6 +88,7 @@ enum Act {
     SpaceSave,
     SpaceDelete,
     ExtToggle(usize),
+    ExtPin(usize),
     ExtOpen(usize),
     ExtManage,
     ExtMore,
@@ -683,17 +684,26 @@ fn extensions(b: &mut Build, w: f32, h: f32, scroll: f32) -> ([f32; 4], f32) {
     }
     for (n, ext) in list.iter().enumerate().skip(first).take(fit) {
         let ry = y + head + (n - first) as f32 * row;
-        let line = [x + 12.0 * k, ry, pw - 24.0 * k - 44.0 * k, row];
+        let line = [x + 12.0 * k, ry, pw - 24.0 * k - 72.0 * k, row];
         if ext.on && b.zone(line, Act::ExtOpen(n)) {
             b.scene.quads.push(Quad { rect: line, fill: white(0.07), radius: (9.0 * k).round(), ..Default::default() });
         }
-        let hue = ((n * 47 + 20) % 360) as f32;
-        let side = (18.0 * k).round();
-        let tile = [(x + 20.0 * k).round(), (ry + (row - side) / 2.0).round(), side, side];
-        b.scene.quads.push(Quad { rect: tile, fill: tone(paint::hsl(hue, 0.58, 0.74), if ext.on { 1.0 } else { 0.45 }), radius: (5.0 * k).round(), ..Default::default() });
-        let letter = ext.name.chars().find(|c| c.is_alphanumeric()).unwrap_or('?').to_uppercase().to_string();
-        b.scene.labels.push(Label { text: letter, x: tile[0] + side / 2.0, y: tile[1] + side / 2.0, size: 10.5 * k, color: ink(paint::hsl(hue, 0.55, 0.14)), width: side * 2.0, bold: true, side: 3, ..Default::default() });
-        b.text(&ext.name, x + 48.0 * k, ry + row / 2.0, 12.5 * k, if ext.on { INK } else { strip::HAZE }, pw - 48.0 * k - 68.0 * k, false);
+        let side = (20.0 * k).round();
+        let key = crate::exts::icon_key(&ext.id);
+        let cx = (x + 20.0 * k + side / 2.0).round();
+        let cy = (ry + row / 2.0).round();
+        strip::site(&mut b.scene, key, &ext.name, cx, cy, side, 0);
+        if !ext.on {
+            b.scene.quads.push(Quad { rect: [cx - side / 2.0, cy - side / 2.0, side, side], fill: [0.075, 0.092, 0.118, 0.55], radius: (5.0 * k).round(), ..Default::default() });
+        }
+        b.text(&ext.name, x + 48.0 * k, ry + row / 2.0, 12.5 * k, if ext.on { INK } else { strip::HAZE }, pw - 48.0 * k - 96.0 * k, false);
+        let pin = [x + pw - 20.0 * k - 30.0 * k - 30.0 * k, ry + (row - 26.0 * k) / 2.0, 26.0 * k, 26.0 * k];
+        let pinned = crate::exts::is_pinned(&ext.id);
+        let hot = b.zone(pin, Act::ExtPin(n));
+        if hot {
+            b.scene.quads.push(Quad { rect: pin, fill: white(0.1), radius: (8.0 * k).round(), ..Default::default() });
+        }
+        strip::ico(&mut b.scene, "pin", pin[0] + pin[2] / 2.0, pin[1] + pin[3] / 2.0, 14.0 * k, if pinned { strip::tone_u8(warm()) } else if hot { INK } else { strip::HAZE }, 0, 0);
         b.toggle(x + pw - 20.0 * k - 30.0 * k, ry + (row - 18.0 * k) / 2.0, ext.on, Act::ExtToggle(n), 0.83);
     }
     if reach > 0.0 {
@@ -1751,7 +1761,12 @@ fn at(x: f32, y: f32) -> Option<usize> {
     STATE.with(|s| s.borrow().zones.iter().rposition(|(r, _)| x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]))
 }
 
+thread_local! {
+    static CURSOR: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((-1.0, -1.0)) };
+}
+
 pub fn hover(x: f32, y: f32) {
+    CURSOR.set((x, y));
     let drag = STATE.with(|s| s.borrow().drag.clone());
     if let Some((act, rect)) = drag {
         apply(&act, rect, x);
@@ -1777,6 +1792,11 @@ pub fn wheel(delta: f32) {
     });
     if moved {
         draw();
+        let (x, y) = CURSOR.get();
+        let next = at(x, y);
+        if STATE.with(|s| std::mem::replace(&mut s.borrow_mut().hover, next)) != next {
+            draw();
+        }
     }
 }
 
@@ -2022,6 +2042,12 @@ pub fn press(x: f32, y: f32) -> bool {
             if let Some(host) = vault::hosts().get(*i) {
                 vault::forget(host);
                 overlay::toast(&format!("Removed {host} from the vault"));
+            }
+        }
+        Act::ExtPin(n) => {
+            if let Some(id) = crate::exts::live().get(*n).map(|e| e.id.clone()) {
+                crate::exts::toggle_pin(&id);
+                strip::refresh();
             }
         }
         Act::ExtToggle(n) => {

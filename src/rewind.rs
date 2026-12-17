@@ -26,7 +26,7 @@ thread_local! {
 }
 
 pub fn enabled() -> bool {
-    store::setting("rewind").and_then(|v| v.as_bool()).unwrap_or(false)
+    store::setting("rewind").and_then(|v| v.as_bool()).unwrap_or(true)
 }
 
 pub fn toggle() -> bool {

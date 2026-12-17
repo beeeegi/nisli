@@ -9,6 +9,7 @@ pub struct Ext {
     pub name: String,
     pub popup: Option<String>,
     pub store: bool,
+    pub icon: Option<std::path::PathBuf>,
 }
 
 #[derive(Clone)]
@@ -41,6 +42,41 @@ pub fn live() -> Vec<Live> {
         return list;
     }
     list(crate::store::root()).into_iter().map(|e| Live { id: e.id, name: e.name, on: true, popup: e.popup }).collect()
+}
+
+pub fn is_pinned(id: &str) -> bool {
+    match crate::store::setting("pinned_exts") {
+        Some(Value::Array(list)) => list.iter().any(|v| v.as_str() == Some(id)),
+        _ => true,
+    }
+}
+
+pub fn toggle_pin(id: &str) {
+    let mut ids: Vec<String> = match crate::store::setting("pinned_exts") {
+        Some(Value::Array(list)) => list.iter().filter_map(|v| v.as_str().map(String::from)).collect(),
+        _ => live().into_iter().map(|e| e.id).collect(),
+    };
+    match ids.iter().position(|i| i == id) {
+        Some(at) => {
+            ids.remove(at);
+        }
+        None => ids.push(id.to_string()),
+    }
+    crate::store::set_setting("pinned_exts", serde_json::json!(ids));
+}
+
+pub fn pinned() -> Vec<(usize, Live)> {
+    live().into_iter().enumerate().filter(|(_, e)| e.on && is_pinned(&e.id)).collect()
+}
+
+pub fn run_at(index: usize) {
+    let found = live().get(index).map(|e| (e.id.clone(), e.popup.clone()));
+    if let Some((id, url)) = found {
+        act(&id);
+        if let Some(url) = url {
+            crate::cmd::run(crate::cmd::Cmd::Popup(url));
+        }
+    }
 }
 
 pub fn flip(index: usize) -> Option<(String, bool)> {
@@ -111,10 +147,66 @@ pub fn scan(dir: &Path) -> Vec<Ext> {
             continue;
         }
         let store = manifest.get("update_url").and_then(Value::as_str).is_some_and(|u| u.contains("clients2.google.com"));
-        out.push(Ext { id, name, popup, store });
+        let icon = pick_icon(&dir, &manifest);
+        out.push(Ext { id, name, popup, store, icon });
     }
     out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     out
+}
+
+fn pick_icon(dir: &Path, manifest: &Value) -> Option<std::path::PathBuf> {
+    let mut found: Vec<(u32, String)> = Vec::new();
+    let mut take = |value: &Value| match value {
+        Value::String(path) => found.push((0, path.clone())),
+        Value::Object(map) => found.extend(map.iter().filter_map(|(size, path)| Some((size.parse().ok()?, path.as_str()?.to_string())))),
+        _ => {}
+    };
+    if let Some(v) = manifest.get("icons") {
+        take(v);
+    }
+    for key in ["action", "browser_action"] {
+        if let Some(v) = manifest.get(key).and_then(|a| a.get("default_icon")) {
+            take(v);
+        }
+    }
+    found.retain(|(_, path)| path.to_lowercase().ends_with(".png"));
+    found.sort_by_key(|(size, _)| if *size >= 32 { *size } else { 10_000 + (32 - *size) });
+    found.into_iter().map(|(_, path)| dir.join(path.trim_start_matches('/'))).find(|p| p.is_file())
+}
+
+thread_local! {
+    static SEEN: RefCell<std::collections::HashSet<String>> = RefCell::new(std::collections::HashSet::new());
+}
+
+pub fn icon_key(id: &str) -> u64 {
+    let key = crate::store::key(&format!("ext:{id}"));
+    if crate::store::load_icon(key) || SEEN.with(|s| !s.borrow_mut().insert(id.to_string())) {
+        return key;
+    }
+    let Some(path) = list(crate::store::root()).into_iter().find(|e| e.id == id).and_then(|e| e.icon) else {
+        return 0;
+    };
+    let Some(bytes) = fs::read(&path).ok() else {
+        return 0;
+    };
+    let Some(image) = image_create() else {
+        return 0;
+    };
+    if image.add_png(1.0, Some(&bytes)) == 0 {
+        return 0;
+    }
+    let (mut w, mut h) = (0, 0);
+    let Some(pixels) = image.as_bitmap(1.0, ColorType::RGBA_8888, AlphaType::POSTMULTIPLIED, Some(&mut w), Some(&mut h)) else {
+        return 0;
+    };
+    let (data, size) = (pixels.raw_data(), pixels.size());
+    if data.is_null() || w <= 0 || h <= 0 || size < (w * h * 4) as usize {
+        return 0;
+    }
+    let rgba = unsafe { std::slice::from_raw_parts(data.cast::<u8>(), size) }.to_vec();
+    crate::store::save_icon(key, w as u32, h as u32, &rgba);
+    crate::paint::icon(key, w as u32, h as u32, rgba);
+    key
 }
 
 static NEXT: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(2_100_000_000);

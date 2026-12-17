@@ -31,6 +31,8 @@ pub enum RailHit {
     Kid(usize, usize),
     More(usize),
     Exts,
+    Ext(usize),
+    Down,
     Mem,
     Gear,
     Keep,
@@ -48,6 +50,7 @@ enum Hit {
     Close(usize),
     New,
     Divider,
+    RailEdge,
     Pill,
     Star,
     Lock,
@@ -104,6 +107,7 @@ struct Strip {
     shape: (bool, u32, u32, usize),
     lead: f32,
     sizing: bool,
+    edge: bool,
     guide: Option<f32>,
     folds: Vec<String>,
     wheel: i32,
@@ -112,6 +116,7 @@ struct Strip {
 thread_local! {
     static STRIPS: RefCell<HashMap<isize, Strip>> = RefCell::new(HashMap::new());
     static MISSED: RefCell<HashSet<u64>> = RefCell::new(HashSet::new());
+    static RAIL: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
 }
 
 fn st<R>(f: impl FnOnce(&mut Strip) -> R) -> R {
@@ -206,8 +211,16 @@ pub fn rail(_scale: f32) -> i32 {
     0
 }
 
+pub fn rail_scroll(rows: i32) -> bool {
+    let (skip, max) = RAIL.get();
+    let next = (skip as i32 + rows).clamp(0, max as i32) as usize;
+    RAIL.set((next, max));
+    next != skip
+}
+
 pub fn rail_width(k: f32, wide: bool) -> f32 {
-    ((if wide { 232.0 } else { 48.0 }) * k).round()
+    let open = store::setting("rail_w").and_then(|v| v.as_f64()).map_or(232.0, |v| (v as f32).clamp(180.0, 420.0));
+    ((if wide { open } else { 48.0 }) * k).round()
 }
 
 pub fn insets(k: f32) -> [i32; 3] {
@@ -421,20 +434,6 @@ fn split_url(url: &str, host: &str) -> (String, String) {
     (host.to_string(), path.to_string())
 }
 
-fn meter(scene: &mut Scene, view: &View, x: f32, cy: f32, k: f32) -> f32 {
-    let bars = (18.0 * k).round();
-    let thick = (2.0 * k).round().max(1.0);
-    let cap = store::limit() as f32;
-    let plain = [0.82, 0.86, 0.92, 1.0];
-    let lit = |on: bool| if on { tone(warm(), 1.0) } else { plain };
-    for (dy, part, fill) in [(-3.0, view.memory as f32 / if cap > 0.0 { cap } else { 4096.0 }, lit(cap > 0.0)), (2.0, view.cpu / 100.0, lit(crate::limit::flag("cpu_on")))] {
-        let by = (cy + dy * k).round();
-        scene.quads.push(Quad { rect: [x, by, bars, thick], fill: white(0.16), radius: thick / 2.0, ..Default::default() });
-        scene.quads.push(Quad { rect: [x, by, (bars * part.clamp(0.06, 1.0)).round(), thick], fill, radius: thick / 2.0, ..Default::default() });
-    }
-    bars
-}
-
 #[allow(clippy::too_many_arguments)]
 pub fn rail_scene(view: &View, x0: f32, top: f32, bottom: f32, wide: bool, right: bool, hover: Option<RailHit>, folds: &[String], scene: &mut Scene, zones: &mut Vec<RailZone>) {
     let k = view.scale;
@@ -447,7 +446,7 @@ pub fn rail_scene(view: &View, x0: f32, top: f32, bottom: f32, wide: bool, right
     let item = |y: f32| [x0 + pad, y, width - pad * 2.0, row];
     let icon_x = |box_w: f32, inset: f32| if flip { x0 + width - pad - inset - box_w } else { x0 + pad + inset };
     let text = |scene: &mut Scene, label: &str, y: f32, box_x: f32, box_w: f32, color: [u8; 4], bold: bool, face: u8, trail: f32| {
-        if !wide {
+        if !wide || label.is_empty() {
             return;
         }
         let space = (11.0 * k).round();
@@ -517,30 +516,39 @@ pub fn rail_scene(view: &View, x0: f32, top: f32, bottom: f32, wide: bool, right
     }
     y = rule(scene, y);
 
-    let foot = bottom - (10.0 * k).round() - row * 4.0 - gap * 3.0;
+    let foot = bottom - (10.0 * k).round() - row * 5.0 - gap * 4.0;
     let floor = foot - (15.0 * k).round();
     let marks = store::marks();
     let dent = (7.0 * k).round();
-    'list: for (i, mark) in marks.iter().enumerate() {
-        if y + row > floor {
-            break;
-        }
+    let list_top = y;
+    let skip = RAIL.get().0;
+    let mut idx = 0usize;
+    let mut drawn = 0usize;
+    for (i, mark) in marks.iter().enumerate() {
+        let at = idx;
+        idx += 1;
+        let show = at >= skip && y + row <= floor;
         let rect = item(y);
         let hot = hover == Some(RailHit::Mark(i));
         let fx = icon_x(fav_w, dent);
         if mark.url.is_empty() {
             let open = wide && folds.contains(&mark.name);
-            back(scene, rect, false, hot);
-            ico(scene, "folder", fx + fav_w / 2.0, y + row / 2.0, 14.0 * k, faded(tone_u8(warm()), 0.9), 0, 0);
-            text(scene, &mark.name, y, fx, fav_w, if open { INK } else { SOFT }, false, 0, 0.0);
-            zones.push(RailZone { hit: RailHit::Mark(i), rect, tip: mark.name.clone() });
-            y += row + gap;
+            if show {
+                back(scene, rect, false, hot);
+                ico(scene, "folder", fx + fav_w / 2.0, y + row / 2.0, 14.0 * k, faded(tone_u8(warm()), 0.9), 0, 0);
+                text(scene, &mark.name, y, fx, fav_w, if open { INK } else { SOFT }, false, 0, 0.0);
+                zones.push(RailZone { hit: RailHit::Mark(i), rect, tip: mark.name.clone() });
+                y += row + gap;
+                drawn += 1;
+            }
             if open {
                 let start = y;
                 let step = (22.0 * k).round();
                 for (j, kid) in mark.kids.iter().enumerate().filter(|(_, m)| !m.url.is_empty()) {
-                    if y + row > floor {
-                        break 'list;
+                    let at = idx;
+                    idx += 1;
+                    if at < skip || y + row > floor {
+                        continue;
                     }
                     let mut rect = item(y);
                     rect[2] -= step;
@@ -558,29 +566,37 @@ pub fn rail_scene(view: &View, x0: f32, top: f32, bottom: f32, wide: bool, right
                     scene.labels.push(Label { text: store::label(kid), x: lx, y: y + row / 2.0, size: 13.5 * k, color: SOFT, width: lw.max(1.0), side, ..Default::default() });
                     zones.push(RailZone { hit: RailHit::Kid(i, j), rect, tip: kid.url.clone() });
                     y += row + gap;
+                    drawn += 1;
                 }
-                let lx = if flip { x0 + width - pad - (15.0 * k).round() } else { x0 + pad + (15.0 * k).round() };
-                scene.quads.push(Quad { rect: [lx, start, 1.0, (y - start - gap).max(0.0)], fill: white(0.16), ..Default::default() });
-                y += gap;
+                if y > start {
+                    let lx = if flip { x0 + width - pad - (15.0 * k).round() } else { x0 + pad + (15.0 * k).round() };
+                    scene.quads.push(Quad { rect: [lx, start, 1.0, (y - start - gap).max(0.0)], fill: white(0.16), ..Default::default() });
+                    y += gap;
+                }
             }
-        } else {
+        } else if show {
             back(scene, rect, false, hot);
             let host = store::host(&mark.url);
             let key = store::host_key(&host);
             load(key);
             site(scene, key, &host, fx + fav_w / 2.0, y + row / 2.0, 16.0 * k, 0);
-            text(scene, &store::label(mark), y, fx, fav_w, SOFT, false, 0, 0.0);
-            zones.push(RailZone { hit: RailHit::Mark(i), rect, tip: if wide { mark.url.clone() } else { store::label(mark) } });
+            text(scene, &mark.name, y, fx, fav_w, SOFT, false, 0, 0.0);
+            zones.push(RailZone { hit: RailHit::Mark(i), rect, tip: if wide && !mark.name.is_empty() { mark.url.clone() } else { store::label(mark) } });
             y += row + gap;
+            drawn += 1;
         }
     }
+    let room = ((floor - list_top) / (row + gap)).floor().max(1.0) as usize;
+    let max = idx.saturating_sub(room.min(idx));
+    RAIL.set((if drawn == 0 { 0 } else { skip.min(max) }, max));
 
     rule(scene, floor);
     let mut y = foot;
     let gx = icon_x(fav_w, dent);
     let keep = kept();
-    let tools: [(RailHit, &str, String, String); 4] = [
+    let tools: [(RailHit, &str, String, String); 5] = [
         (RailHit::Exts, "puzzle", "Extensions".to_string(), hint("Extensions", "exts")),
+        (RailHit::Down, "download", "Downloads".to_string(), hint("Downloads", "downloads")),
         (RailHit::Mem, "", format!("{:.2} GB", view.memory as f32 / 1024.0), format!("Memory {:.2} GB, processor {:.0}%. Click for limits", view.memory as f32 / 1024.0, view.cpu)),
         (RailHit::Gear, "settings", "Settings".to_string(), hint("Settings", "settings")),
         (RailHit::Keep, if right { "panel-right" } else { "panel-left" }, if keep { "Fold away".to_string() } else { "Keep open".to_string() }, if keep { "Fold the rail away".to_string() } else { "Keep the rail open".to_string() }),
@@ -590,7 +606,7 @@ pub fn rail_scene(view: &View, x0: f32, top: f32, bottom: f32, wide: bool, right
         let hot = hover == Some(hit);
         back(scene, rect, false, hot);
         if icon.is_empty() {
-            meter(scene, view, gx, y + row / 2.0, k);
+            ico(scene, "gauge", gx + fav_w / 2.0, y + row / 2.0, 16.0 * k, if capped() { tone_u8(warm()) } else { SOFT }, 0, 0);
             text(scene, &label, y, gx, fav_w, SOFT, false, 2, 0.0);
         } else {
             let color = if hit == RailHit::Keep && keep { tone_u8(warm()) } else if hot { INK } else { SOFT };
@@ -602,6 +618,58 @@ pub fn rail_scene(view: &View, x0: f32, top: f32, bottom: f32, wide: bool, right
     }
 }
 
+fn capped() -> bool {
+    store::limit() > 0 || crate::limit::flag("cpu_on")
+}
+
+fn bar_tools(b: &mut Build, view: &View, cy: f32, edge: f32, room: f32) -> f32 {
+    let k = b.k;
+    let round = (9.0 * k).round();
+    let mut list: Vec<(RailHit, String, f32, String)> = vec![
+        (RailHit::Gear, "settings".to_string(), 30.0, hint("Settings", "settings")),
+        (RailHit::Mem, String::new(), 96.0, format!("Memory {:.2} GB, processor {:.0}%. Click for limits", view.memory as f32 / 1024.0, view.cpu)),
+        (RailHit::Down, "download".to_string(), 30.0, hint("Downloads", "downloads")),
+        (RailHit::Exts, "puzzle".to_string(), 30.0, hint("Extensions", "exts")),
+    ];
+    for (n, ext) in crate::exts::pinned().into_iter().rev() {
+        list.push((RailHit::Ext(n), format!("ext:{}", ext.id), 30.0, ext.name));
+    }
+    let mut used = 0.0;
+    let mut shown = Vec::new();
+    for item in list {
+        let tw = (item.2 * k).round();
+        if used + tw > room && !shown.is_empty() {
+            continue;
+        }
+        used += tw;
+        shown.push((item, tw));
+    }
+    let mut x = edge - used;
+    let start = x;
+    for ((hit, icon, _, tip), tw) in shown.into_iter().rev() {
+        let rect = [x, cy - (16.0 * k).round(), tw, (32.0 * k).round()];
+        let hot = b.hover == Hit::Rail(hit);
+        if hot {
+            b.scene.quads.push(Quad { rect, fill: white(0.1), radius: round, ..Default::default() });
+        }
+        if let Some(id) = icon.strip_prefix("ext:") {
+            let side = (20.0 * k).round();
+            let key = crate::exts::icon_key(id);
+            site(&mut b.scene, key, &tip, rect[0] + tw / 2.0, cy, side, 0);
+        } else if icon.is_empty() {
+            let bx = rect[0] + (9.0 * k).round();
+            ico(&mut b.scene, "gauge", bx + 8.0 * k, cy, 16.0 * k, if capped() { tone_u8(warm()) } else if hot { INK } else { SOFT }, 0, 0);
+            b.scene.labels.push(Label { text: format!("{:.2} GB", view.memory as f32 / 1024.0), x: bx + 24.0 * k, y: cy, size: 11.5 * k, color: SOFT, width: 60.0 * k, face: 2, ..Default::default() });
+        } else {
+            ico(&mut b.scene, &icon, rect[0] + tw / 2.0, cy, 16.0 * k, if hot { INK } else { SOFT }, 0, 0);
+        }
+        b.zone(Hit::Rail(hit), rect, &tip);
+        x += tw;
+    }
+    let _ = start;
+    used
+}
+
 fn rail_row(b: &mut Build, view: &View, y0: f32) {
     let k = b.k;
     let w = view.width;
@@ -611,33 +679,7 @@ fn rail_row(b: &mut Build, view: &View, y0: f32) {
     let fav_w = (18.0 * k).round();
     let round = (9.0 * k).round();
     let hot = |b: &Build, hit: RailHit| b.hover == Hit::Rail(hit);
-    let mut right = w - (10.0 * k).round();
-    let tools: [(RailHit, &str, f32, String); 3] = [
-        (RailHit::Gear, "settings", 30.0, hint("Settings", "settings")),
-        (RailHit::Mem, "", 96.0, format!("Memory {:.2} GB, processor {:.0}%. Click for limits", view.memory as f32 / 1024.0, view.cpu)),
-        (RailHit::Exts, "puzzle", 30.0, hint("Extensions", "exts")),
-    ];
-    for (hit, icon, width, tip) in tools {
-        let tw = (width * k).round();
-        let rect = [right - tw, y0, tw, row];
-        if hot(b, hit) {
-            b.scene.quads.push(Quad { rect, fill: white(0.1), radius: round, ..Default::default() });
-        }
-        if icon.is_empty() {
-            let bx = rect[0] + (9.0 * k).round();
-            let bars = meter(&mut b.scene, view, bx, cy, k);
-            b.scene.labels.push(Label { text: format!("{:.2} GB", view.memory as f32 / 1024.0), x: bx + bars + 8.0 * k, y: cy, size: 11.5 * k, color: SOFT, width: 60.0 * k, face: 2, ..Default::default() });
-        } else {
-            let color = if hot(b, hit) { INK } else { SOFT };
-            ico(&mut b.scene, icon, rect[0] + tw / 2.0, cy, 16.0 * k, color, 0, 0);
-        }
-        b.zone(Hit::Rail(hit), rect, &tip);
-        right -= tw;
-    }
-    right -= (8.0 * k).round();
-    b.scene.quads.push(Quad { rect: [right, cy - (8.0 * k).round(), 1.0, (16.0 * k).round()], fill: white(0.13), ..Default::default() });
-    right -= (8.0 * k).round();
-
+    let right = w - (10.0 * k).round();
     let inset = (5.0 * k).round();
     let mut x = (12.0 * k).round();
     if view.private {
@@ -680,8 +722,8 @@ fn rail_row(b: &mut Build, view: &View, y0: f32) {
     let marks = store::marks();
     let more = (30.0 * k).round();
     for (i, mark) in marks.iter().enumerate() {
-        let name = if mark.url.is_empty() { mark.name.clone() } else { store::label(mark) };
-        let tw = (6.0 * k).round() + fav_w + (7.0 * k).round() + est(&name, 13.5 * k).ceil() + (8.0 * k).round();
+        let name = mark.name.clone();
+        let tw = (6.0 * k).round() + fav_w + if name.is_empty() { 0.0 } else { (7.0 * k).round() + est(&name, 13.5 * k).ceil() } + (8.0 * k).round();
         let last = i + 1 == marks.len();
         if x + tw > right - if last { 0.0 } else { more } {
             let rect = [right - more, y0, more, row];
@@ -705,7 +747,9 @@ fn rail_row(b: &mut Build, view: &View, y0: f32) {
             load(key);
             site(&mut b.scene, key, &host, fx + fav_w / 2.0, cy, 16.0 * k, 0);
         }
+        if !name.is_empty() {
         b.scene.labels.push(Label { text: name, x: fx + fav_w + (7.0 * k).round(), y: cy, size: 13.5 * k, color: SOFT, width: tw - (6.0 * k).round() - fav_w - (7.0 * k).round(), ..Default::default() });
+        }
         b.zone(Hit::Rail(RailHit::Mark(i)), rect, &mark.url);
         x += tw + (2.0 * k).round();
     }
@@ -767,7 +811,7 @@ fn home(b: &mut Build, view: &View, card: [f32; 4]) {
         let key = store::host_key(&host);
         load(key);
         site(&mut b.scene, key, &host, disc[0] + side / 2.0, disc[1] + side / 2.0, 26.0 * k, 0);
-        b.scene.labels.push(Label { text: store::label(mark), x: rect[0] + cell / 2.0, y: rect[1] + 74.0 * k + lift, size: 12.5 * k, color: if hover == Hit::Tile(i) { INK } else { SOFT }, width: cell - 10.0 * k, side: 3, ..Default::default() });
+        b.scene.labels.push(Label { text: mark.name.clone(), x: rect[0] + cell / 2.0, y: rect[1] + 74.0 * k + lift, size: 12.5 * k, color: if hover == Hit::Tile(i) { INK } else { SOFT }, width: cell - 10.0 * k, side: 3, ..Default::default() });
         b.zone(Hit::Tile(i), rect, &mark.url);
     }
     y += lines * (98.0 * k).round() + (22.0 * k).round();
@@ -1067,7 +1111,8 @@ pub fn refresh() {
         nx += nb;
     }
     let ox = nx + (6.0 * k).round();
-    let omni = [ox, c2 - (16.0 * k).round(), w - (10.0 * k).round() - ox, (32.0 * k).round()];
+    let tools_w = if place == Side::Row { bar_tools(&mut b, &view, c2, w - (10.0 * k).round(), (w - (10.0 * k).round() - ox - 260.0 * k).max(0.0)) } else { 0.0 };
+    let omni = [ox, c2 - (16.0 * k).round(), w - (10.0 * k).round() - ox - if tools_w > 0.0 { tools_w + (8.0 * k).round() } else { 0.0 }, (32.0 * k).round()];
     let warmed = hover == Hit::Pill || hover == Hit::Star || hover == Hit::Lock || hover == Hit::Zoom;
     b.scene.quads.push(Quad {
         rect: omni,
@@ -1158,6 +1203,13 @@ pub fn refresh() {
             }
             if !keep {
                 b.zone(Hit::RailArea, [rx, top, rw, h - top], "");
+            } else {
+                let ex = if right { rx } else { rx + rw - 6.0 * k };
+                let live = hover == Hit::RailEdge || st(|s| s.edge);
+                if live {
+                    b.scene.quads.push(Quad { rect: [if right { rx } else { rx + rw - 2.0 * k }, top, 2.0 * k, h - top], fill: tone(warm(), 0.55), ..Default::default() });
+                }
+                b.zones.insert(0, Zone { hit: Hit::RailEdge, rect: [ex, top, 6.0 * k, h - top], tip: "Drag to resize".to_string() });
             }
         }
     }
@@ -1266,6 +1318,8 @@ pub fn rail_act(hit: RailHit) {
         }
         RailHit::More(from) => cmd::run(Cmd::MoreMarks(from)),
         RailHit::Exts => cmd::run(Cmd::Extensions),
+        RailHit::Down => cmd::run(Cmd::Downloads),
+        RailHit::Ext(n) => crate::exts::run_at(n),
         RailHit::Mem => cmd::run(Cmd::Limits),
         RailHit::Gear => cmd::run(Cmd::Settings),
         RailHit::Keep => cmd::run(Cmd::PinMarks),
@@ -1323,7 +1377,7 @@ fn act(hit: Hit) {
         Hit::PaneSwap(p) => shell::pane_act(p, 1),
         Hit::PaneSolo(p) => shell::pane_act(p, 2),
         Hit::PaneShut(p) => shell::pane_act(p, 3),
-        Hit::Tab(_) | Hit::Divider | Hit::RailArea | Hit::None => {}
+        Hit::Tab(_) | Hit::Divider | Hit::RailEdge | Hit::RailArea | Hit::None => {}
     }
 }
 
@@ -1437,6 +1491,26 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             let held = st(|s| s.drag.is_some());
             if held || zone(at.x as f32, at.y as f32) != Hit::None { HTCLIENT as LRESULT } else { HTTRANSPARENT as LRESULT }
         }
+        WM_MOUSEMOVE if st(|s| s.edge) => {
+            let x = point(lparam).0;
+            let mut rc = unsafe { std::mem::zeroed() };
+            unsafe { GetClientRect(hwnd, &mut rc) };
+            let k = shell::view().map(|v| v.scale).unwrap_or(1.0);
+            let width = if side() == Side::Right { rc.right as f32 - x } else { x };
+            store::set_setting("rail_w", serde_json::json!((width / k).clamp(180.0, 420.0).round()));
+            shell::relayout();
+            0
+        }
+        WM_LBUTTONUP if st(|s| std::mem::replace(&mut s.edge, false)) => {
+            unsafe { ReleaseCapture() };
+            set(hwnd, Some(Hit::None), Some(Hit::None));
+            refresh();
+            0
+        }
+        WM_SETCURSOR if st(|s| s.edge || s.hover == Hit::RailEdge) => {
+            unsafe { SetCursor(LoadCursorW(std::ptr::null_mut(), IDC_SIZEWE)) };
+            1
+        }
         WM_MOUSEMOVE if st(|s| s.sizing) => {
             let x = point(lparam).0;
             st(|s| s.guide = Some(x));
@@ -1477,7 +1551,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         WM_CAPTURECHANGED if lparam as HWND != hwnd => {
             let stuck = st(|s| {
-                let was = s.drag.take().is_some() | std::mem::replace(&mut s.sizing, false);
+                let was = s.drag.take().is_some() | std::mem::replace(&mut s.sizing, false) | std::mem::replace(&mut s.edge, false);
                 if was {
                     s.guide = None;
                     s.down = Hit::None;
@@ -1516,6 +1590,10 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             let now = hit(lparam);
             if now == Hit::Divider {
                 st(|s| s.sizing = true);
+                unsafe { SetCapture(hwnd) };
+            }
+            if now == Hit::RailEdge {
+                st(|s| s.edge = true);
                 unsafe { SetCapture(hwnd) };
             }
             if let Hit::Tab(i) = now {
@@ -1574,6 +1652,27 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         WM_MOUSEWHEEL => {
             let delta = ((wparam >> 16) & 0xFFFF) as i16 as i32;
+            let on_rail = {
+                let mut at = POINT { x: (lparam & 0xFFFF) as i16 as i32, y: ((lparam >> 16) & 0xFFFF) as i16 as i32 };
+                let mut rc = unsafe { std::mem::zeroed() };
+                unsafe {
+                    ScreenToClient(hwnd, &mut at);
+                    GetClientRect(hwnd, &mut rc);
+                }
+                let k = shell::view().map(|v| v.scale).unwrap_or(1.0);
+                let rw = rail_width(k, kept()) as i32;
+                let (top, w) = (insets(k)[1], rc.right);
+                side() != Side::Row && at.y >= top && match side() {
+                    Side::Right => at.x >= w - rw,
+                    _ => at.x <= rw,
+                }
+            };
+            if on_rail {
+                if rail_scroll(-(delta / 120).signum() * 3 * (delta.abs() / 120).max(1)) {
+                    refresh();
+                }
+                return 0;
+            }
             let n = st(|s| {
                 if s.wheel.signum() * delta.signum() < 0 {
                     s.wheel = 0;
